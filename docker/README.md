@@ -1,4 +1,4 @@
-# FlyTodo Docker 版（一期 · SQLite 轻量版）
+# FlyTodo Docker 版（v1.0.2 · SQLite 轻量版）
 
 FlyTodo 一期前后端分离 Docker 项目，无需外部数据库，所有数据单目录持久化：
 - **后端**：Python 3.12 + FastAPI + Uvicorn + **SQLite 3（aiosqlite + WAL 模式）** + Pillow + httpx + cryptography + pwdlib[argon2]
@@ -48,9 +48,10 @@ docker compose up -d --build
 ```
 
 启动完成后访问 `http://localhost:8080`（端口可通过 `APP_PORT=18080` 或 `-p 18080:80` 任意映射）：
-1. 首次访问会自动进入 `/setup` 初始化向导，创建首个超级管理员账户（并自动初始化不可删除的“默认事件簿”）。
+1. 首次访问会自动进入 `/setup` 初始化向导，创建首个超级管理员账户（并自动初始化不可删除的“默认事件簿”）；日常登录页仅提供登录，成员账号由管理员在 `/admin` 统一创建。
 2. 可在向导第 2 步或进入管理后台 `/admin` 配置 OpenAI 兼容全模态大模型（推荐使用支持图片 + 音频 + 文字的 `qwen3.8-omni-flash`）并测试连通性。
 3. 配置可用默认模型后，提交事件（文字 / 图片 / 音频）默认启用“AI 分析保存”，也可随时切换“原样保存”，并支持将事件一键「转化为笔记」。
+4. 每个账号均可在「个人设置 (`/settings`)」创建个人 **API Token Key (`ftk_...`)**，通过 `Authorization: Bearer`、`X-API-Key` 或 `?api_key=` 调用全量接口读取和编辑数据。
 
 ## 数据持久化与备份
 

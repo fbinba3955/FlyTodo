@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <img alt="Version" src="https://img.shields.io/badge/Version-v1.0.2-18181B?style=flat-square" />
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-0.116-009688?style=flat-square" />
   <img alt="Nuxt 4" src="https://img.shields.io/badge/Nuxt-4-00DC82?style=flat-square" />
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-WAL-003B57?style=flat-square" />
@@ -27,11 +28,15 @@
 - **全模态双保存模式（AI 分析 / 原样保存）**：
   - 推荐配置支持「文字 + 图片 + 音频」的 OpenAI 兼容**全模态大模型**（例如阿里云百炼 `qwen3.8-omni-flash`），后台异步联合分析文字、图片与音频原声，自动生成**列表一句话简洁总结**、**详情结构化 Markdown 关键信息提取（时间、地点、事件、账号、邮箱、金额/单号等）**、**独立可操作待办**并**优先复用当前事件簿已有标签**，通过 SSE 实时推送。
   - 随时支持切换为 **原样保存**（列表直接展示 Markdown 正文，事后可一键补跑 AI）。
-- **笔记式详情、一键搞定与手机端适配**：
-  - 单条事件支持沉浸式 Markdown 阅读与全量编辑，支持一键 **「✓ 搞定归档」**、**「转化为笔记」** 或直接删除。
+- **笔记式详情、待办管理与手机端适配**：
+  - 工作台默认展示「全部待办」，待办事项默认**无截止日期**（按需设置），支持快速状态切换、优先级与筛选。
+  - 单条事件支持沉浸式 Markdown 阅读与全量编辑，支持补充/删除图片与音频、一键 **「✓ 搞定归档」**、**「转化为笔记」** 或直接删除。
   - 网页版深度适配手机移动端浏览器（底部对称导航、悬浮快记按钮、底部抽屉弹窗、防 iOS 自动缩放与 PWA 添加到主屏幕）。
+- **个人 API Token Key（全量开放接口）**：
+  - 每个账号均可在「个人设置 (`/settings`)」创建、管理与吊销自己的 `ftk_...` 密钥（支持永久有效或 30/90/365 天有效期，数据库仅存 SHA-256 哈希，明文仅创建时展示一次）。
+  - 支持通过 `Authorization: Bearer ftk_...`、`X-API-Key: ftk_...` 或 `?api_key=ftk_...` 调用全量账号接口（事件簿、标签、事件、笔记、待办、补充图片/音频、AI 重解析、SSE 实时流及受保护附件下载），方便接入快捷指令、自动化脚本或 AI Agent。
 - **多账户与隐私安全**：
-  - 首次访问 `/setup` 引导创建首个管理员账户（完成后自动锁定，亦支持环境变量静默初始化）；支持管理员建号、团队邀请码注册与多设备会话管理。
+  - 首次访问 `/setup` 引导创建首个管理员账户（完成后自动锁定，亦支持环境变量静默初始化）；登录页保持纯净仅提供登录，默认由管理员在 `/admin` 统一创建成员账号，并支持多设备会话管理。
   - Argon2id 密码哈希、Fernet 加密存储大模型 API Key、短期 HMAC-SHA256 签名 URL 保护所有图片与音频访问。
 - **轻量零依赖 & 双主题**：
   - **SQLite 3（WAL 模式）**单文件数据库，无需额外数据库容器，数据全部集中在 `docker/data/` 目录，迁移备份极简。
@@ -88,6 +93,45 @@ cd docker
 ./deploy/backup/backup.sh
 ```
 
+## 个人 API Token Key 调用示例
+
+每个账号登录后，在 **个人设置 (`/settings`) -> API Token Key** 即可创建 `ftk_...` 密钥，支持 `Authorization: Bearer <KEY>`、`X-API-Key: <KEY>` 或 `?api_key=<KEY>` 访问所属账号的全部读写接口：
+
+```bash
+# 1. 获取事件簿列表
+curl -s "http://localhost:8080/api/v1/books" \
+  -H "Authorization: Bearer ftk_你的密钥"
+
+# 2. 获取全部待办 / 事件 / 笔记（entry_type=event 或 note）
+curl -s "http://localhost:8080/api/v1/todos?view=all" -H "X-API-Key: ftk_你的密钥"
+curl -s "http://localhost:8080/api/v1/events?entry_type=note" -H "X-API-Key: ftk_你的密钥"
+
+# 3. 新增待办 / 编辑待办
+curl -s -X POST "http://localhost:8080/api/v1/todos" \
+  -H "X-API-Key: ftk_你的密钥" -H "Content-Type: application/json" \
+  -d '{"title":"整理本周需求","priority":"medium"}'
+
+curl -s -X PATCH "http://localhost:8080/api/v1/todos/<TODO_ID>" \
+  -H "X-API-Key: ftk_你的密钥" -H "Content-Type: application/json" \
+  -d '{"status":"done"}'
+
+# 4. 提交图文事件 / 给已有事件补充图片 / 修改内容 / 转化为笔记
+curl -s -X POST "http://localhost:8080/api/v1/events" \
+  -H "X-API-Key: ftk_你的密钥" \
+  -F "note=会议纪要截图" -F "save_mode=ai" -F "images=@/path/to/photo.png"
+
+curl -s -X POST "http://localhost:8080/api/v1/events/<EVENT_ID>/images" \
+  -H "X-API-Key: ftk_你的密钥" \
+  -F "images=@/path/to/extra.png"
+
+curl -s -X PATCH "http://localhost:8080/api/v1/events/<EVENT_ID>" \
+  -H "X-API-Key: ftk_你的密钥" -H "Content-Type: application/json" \
+  -d '{"title":"更新后的标题","note":"更新后的 Markdown 正文"}'
+
+curl -s -X POST "http://localhost:8080/api/v1/events/<EVENT_ID>/convert-to-note" \
+  -H "X-API-Key: ftk_你的密钥"
+```
+
 ## 本地直接运行（前后端热更新，无需 Docker）
 
 ### 后端（Python 3.11+）
@@ -129,9 +173,9 @@ FlyTodo/
 
 ## 路线图
 
-- [x] **一期（已完成）**：Docker 前后端分离版（多账户初始化、事件簿与标签、大输入框图文/音频附件、异步多模态 AI 提取与已有标签复用、笔记式编辑、一键搞定归档、浅/深双主题）
-- [ ] **二期（规划中）**：Android 原生客户端（系统分享直传图片、离线草稿队列、本地到期提醒）
-- [ ] **二期（规划中）**：HarmonyOS NEXT 纯血鸿蒙原生客户端（Share Kit 直传、后台代理提醒）
+- [x] **一期（已完成 · v1.0.2）**：Docker 前后端分离版与单镜像版（管理员初始化与统一建号、事件簿与标签管理、大输入框图文/音频附件与 Markdown 录入、全模态大模型提取与已有标签复用、笔记体系与一键转化、默认无截止日期待办、个人 API Token Key 全量开放接口、移动端 Web 适配、浅/深双主题）
+- [ ] **二期（开发中）**：Android 原生客户端（Kotlin + Jetpack Compose，系统分享直传、草稿箱、事件簿/待办/笔记）
+- [ ] **二期（开发中）**：HarmonyOS NEXT 纯血鸿蒙原生客户端（ArkTS，沉浸光感视觉、事件簿/待办/笔记）
 - [ ] **后续拓展**：事件簿级小团队共享与待办指派
 
 ## License
