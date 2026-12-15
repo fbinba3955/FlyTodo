@@ -80,7 +80,7 @@ def load_settings() -> Settings:
 
     return Settings(
         app_name="FlyTodo",
-        app_version="1.0.0",
+        app_version="1.0.2",
         sqlite_path=sqlite_path,
         app_secret_key=secret,
         upload_dir=upload_dir,

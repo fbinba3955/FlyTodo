@@ -10,13 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,13 +22,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -43,6 +42,9 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +69,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import com.flytodo.android.AppContainer
 import com.flytodo.android.core.designsystem.AiStatusBadge
 import com.flytodo.android.core.designsystem.AudioPlayerPill
+import com.flytodo.android.core.designsystem.BookAvatarIcon
 import com.flytodo.android.core.designsystem.ConfirmArchiveEventDialog
 import com.flytodo.android.core.designsystem.ConfirmConvertToNoteDialog
 import com.flytodo.android.core.designsystem.ConfirmDeleteEventDialog
@@ -96,6 +100,10 @@ import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.ImageAdaptiveGrid
 import com.flytodo.android.core.designsystem.NoteEntryBadge
 import com.flytodo.android.core.designsystem.SkeletonEventCard
+import com.flytodo.android.core.designsystem.TagChip
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
 import com.flytodo.android.core.designsystem.flymby.MobileTopBarActionButton
 import com.flytodo.android.core.designsystem.flymby.flymbyClickable
 import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurBackdrop
@@ -112,9 +120,34 @@ import com.flytodo.android.core.model.TagItem
 import com.flytodo.android.core.model.TodoItem
 import com.flytodo.android.core.model.TodoUpdateRequest
 import com.flytodo.android.core.util.DateTimeUtils
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+
+private object BooksTabSessionCache {
+    private var lastProfileId: String? = null
+    var refreshedBooksProfileId: String? = null
+    val booksByProfile = mutableMapOf<String, List<EventBookItem>>()
+    val loadedRequestKeys = mutableSetOf<String>()
+    val tagsByBookKey = mutableMapOf<String, List<TagItem>>()
+    val unfilteredByKey = mutableMapOf<String, List<EventItem>>()
+    val filteredByKey = mutableMapOf<String, List<EventItem>>()
+
+    fun ensureProfile(profileId: String?) {
+        if (profileId == null) return
+        if (lastProfileId != null && lastProfileId != profileId) {
+            refreshedBooksProfileId = null
+            booksByProfile.clear()
+            loadedRequestKeys.clear()
+            tagsByBookKey.clear()
+            unfilteredByKey.clear()
+            filteredByKey.clear()
+        }
+        lastProfileId = profileId
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,11 +169,18 @@ fun BooksTabScreen(
 
     val activeProfile by container.repository.activeProfileState.collectAsState()
     val profileId = activeProfile?.profileId
+    BooksTabSessionCache.ensureProfile(profileId)
     val playbackState by container.audioPlaybackController.state.collectAsState()
 
     val books by remember(profileId) {
-        if (profileId != null) container.repository.observeCachedBooks(profileId) else flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+        if (profileId != null) {
+            container.repository.observeCachedBooks(profileId).onEach { list ->
+                BooksTabSessionCache.booksByProfile[profileId] = list
+            }
+        } else {
+            flowOf(emptyList())
+        }
+    }.collectAsState(initial = profileId?.let { BooksTabSessionCache.booksByProfile[it] }.orEmpty())
 
     val activeBook: EventBookItem? = remember(books, activeProfile?.lastActiveBookId, activeProfile?.defaultBookId) {
         val targetId = activeProfile?.lastActiveBookId ?: activeProfile?.defaultBookId
@@ -149,17 +189,46 @@ fun BooksTabScreen(
     val activeBookId = activeBook?.id
 
     var segment by rememberSaveable { mutableStateOf(BookStreamSegment.ACTIVE) }
-    var selectedTagIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val stringSetSaver = remember {
+        listSaver<Set<String>, String>(
+            save = { it.toList() },
+            restore = { it.toSet() },
+        )
+    }
+    var selectedTagIds by rememberSaveable(stateSaver = stringSetSaver) { mutableStateOf(emptySet()) }
+    var lastBookIdForTags by rememberSaveable { mutableStateOf(activeBookId) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
-    var bookTags by remember { mutableStateOf<List<TagItem>>(emptyList()) }
-    var remoteEvents by remember { mutableStateOf<List<EventItem>?>(null) }
-    var loadingInitial by remember { mutableStateOf(true) }
+    val isFiltered = selectedTagIds.isNotEmpty() || searchQuery.isNotBlank()
+    val tagsKey = if (profileId != null && activeBookId != null) "$profileId|$activeBookId" else null
+    val unfilteredKey = if (profileId != null && activeBookId != null) {
+        "$profileId|$activeBookId|${segment.name}"
+    } else {
+        null
+    }
+    val requestKey = if (profileId != null && activeBookId != null) {
+        "$profileId|$activeBookId|${segment.name}|${selectedTagIds.sorted().joinToString(",")}|${searchQuery.trim()}"
+    } else {
+        null
+    }
+
+    var bookTags by remember {
+        mutableStateOf(tagsKey?.let { BooksTabSessionCache.tagsByBookKey[it] }.orEmpty())
+    }
+    var remoteEvents by remember {
+        mutableStateOf<List<EventItem>?>(requestKey?.let { BooksTabSessionCache.filteredByKey[it] })
+    }
+    var loadingInitial by remember {
+        mutableStateOf(requestKey == null || requestKey !in BooksTabSessionCache.loadedRequestKeys)
+    }
     var refreshing by remember { mutableStateOf(false) }
+    var eventsLoadJob by remember { mutableStateOf<Job?>(null) }
 
     var showBookSwitcher by remember { mutableStateOf(false) }
     var showCreateBookSheet by remember { mutableStateOf(false) }
+    var showSegmentMenu by remember { mutableStateOf(false) }
+    var showAllTagsDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<EventItem?>(null) }
     var archiveTarget by remember { mutableStateOf<EventItem?>(null) }
     var convertNoteTarget by remember { mutableStateOf<EventItem?>(null) }
@@ -175,44 +244,61 @@ fun BooksTabScreen(
         statusBarTop + 98.dp
     }
 
-    val cachedEvents by remember(profileId, activeBookId, segment) {
-        if (profileId == null || activeBookId == null) {
+    val cachedEvents by remember(unfilteredKey) {
+        if (profileId == null || activeBookId == null || unfilteredKey == null) {
             flowOf(emptyList())
         } else {
-            when (segment) {
+            val source = when (segment) {
                 BookStreamSegment.ACTIVE -> container.repository.observeCachedBookEvents(profileId, activeBookId, isArchived = false)
                 BookStreamSegment.ARCHIVED -> container.repository.observeCachedBookEvents(profileId, activeBookId, isArchived = true)
                 BookStreamSegment.NOTES -> container.repository.observeCachedBookNotes(profileId, activeBookId)
             }
+            source.onEach { list ->
+                BooksTabSessionCache.unfilteredByKey[unfilteredKey] = list
+            }
         }
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = unfilteredKey?.let { BooksTabSessionCache.unfilteredByKey[it] }.orEmpty())
 
-    val displayEvents = if (selectedTagIds.isEmpty() && searchQuery.isBlank()) {
-        remoteEvents ?: cachedEvents
+    val displayEvents = if (!isFiltered) {
+        cachedEvents
     } else {
         remoteEvents.orEmpty()
     }
 
     fun reloadEvents(showPullIndicator: Boolean = false) {
         val bookId = activeBookId ?: return
-        scope.launch {
+        val targetRequestKey = requestKey
+        val targetFiltered = isFiltered
+        val targetTagIds = selectedTagIds
+        val targetSegment = segment
+        val targetQuery = searchQuery
+        eventsLoadJob?.cancel()
+        eventsLoadJob = scope.launch {
             if (showPullIndicator) refreshing = true
-            val reqEntryType = if (segment == BookStreamSegment.NOTES) "note" else "event"
-            val reqArchived = when (segment) {
+            val reqEntryType = if (targetSegment == BookStreamSegment.NOTES) "note" else "event"
+            val reqArchived = when (targetSegment) {
                 BookStreamSegment.ACTIVE -> "active"
                 BookStreamSegment.ARCHIVED -> "archived"
                 BookStreamSegment.NOTES -> "all"
             }
             container.repository.fetchEvents(
                 bookId = bookId,
-                tagIds = selectedTagIds,
+                tagIds = targetTagIds,
                 entryType = reqEntryType,
                 archived = reqArchived,
-                query = searchQuery,
+                query = targetQuery,
             ).onSuccess { resp ->
-                remoteEvents = resp.items
+                if (targetRequestKey != null) {
+                    BooksTabSessionCache.loadedRequestKeys.add(targetRequestKey)
+                    if (targetFiltered) {
+                        BooksTabSessionCache.filteredByKey[targetRequestKey] = resp.items
+                    }
+                }
+                if (targetFiltered) {
+                    remoteEvents = resp.items
+                }
             }.onFailure { err ->
-                if (cachedEvents.isEmpty()) {
+                if (displayEvents.isEmpty()) {
                     snackbarHostState.showSnackbar(err.message ?: "加载内容失败")
                 }
             }
@@ -223,40 +309,67 @@ fun BooksTabScreen(
 
     fun reloadTags() {
         val bookId = activeBookId ?: return
+        val targetTagsKey = tagsKey
         scope.launch {
-            container.repository.listBookTags(bookId).onSuccess { bookTags = it }
+            container.repository.listBookTags(bookId).onSuccess { tags ->
+                if (targetTagsKey != null) {
+                    BooksTabSessionCache.tagsByBookKey[targetTagsKey] = tags
+                }
+                bookTags = tags
+            }
         }
     }
 
     LaunchedEffect(profileId) {
-        container.repository.refreshBooks()
+        if (profileId != null && BooksTabSessionCache.refreshedBooksProfileId != profileId) {
+            BooksTabSessionCache.refreshedBooksProfileId = profileId
+            container.repository.refreshBooks()
+        }
     }
 
-    LaunchedEffect(activeBookId) {
-        selectedTagIds = emptySet()
-        remoteEvents = null
-        if (activeBookId != null) {
-            loadingInitial = cachedEvents.isEmpty()
+    LaunchedEffect(tagsKey) {
+        if (activeBookId == null || tagsKey == null) return@LaunchedEffect
+        if (lastBookIdForTags != null && lastBookIdForTags != activeBookId) {
+            selectedTagIds = emptySet()
+        }
+        lastBookIdForTags = activeBookId
+        val cachedTags = BooksTabSessionCache.tagsByBookKey[tagsKey]
+        if (cachedTags != null) {
+            bookTags = cachedTags
+        } else {
             reloadTags()
-            reloadEvents()
         }
     }
 
-    LaunchedEffect(activeBookId, segment, selectedTagIds, searchQuery) {
-        if (activeBookId != null) {
-            if (searchQuery.isNotBlank()) delay(250L)
-            reloadEvents()
+    LaunchedEffect(requestKey) {
+        if (requestKey == null) return@LaunchedEffect
+        if (isFiltered) {
+            BooksTabSessionCache.filteredByKey[requestKey]?.let { remoteEvents = it }
         }
+        if (requestKey in BooksTabSessionCache.loadedRequestKeys) {
+            loadingInitial = false
+            return@LaunchedEffect
+        }
+        if (displayEvents.isEmpty()) {
+            loadingInitial = true
+        }
+        if (searchQuery.isNotBlank()) delay(250L)
+        reloadEvents()
     }
 
-    LaunchedEffect(activeBookId) {
+    LaunchedEffect(profileId) {
+        if (profileId == null) return@LaunchedEffect
         container.repository.eventChanges.collect {
+            BooksTabSessionCache.loadedRequestKeys.clear()
+            BooksTabSessionCache.filteredByKey.clear()
             reloadEvents()
             reloadTags()
         }
     }
-    LaunchedEffect(activeBookId) {
+    LaunchedEffect(profileId) {
+        if (profileId == null) return@LaunchedEffect
         container.repository.bookChanges.collect {
+            BooksTabSessionCache.tagsByBookKey.clear()
             reloadTags()
         }
     }
@@ -435,22 +548,12 @@ fun BooksTabScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val bookName = activeBook?.name ?: "事件簿"
-                    val badgeChar = bookName.trim().firstOrNull()?.toString() ?: "事"
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(parseHexColor(activeBook?.coverColor, colors.accentBlue)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = badgeChar,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
+                    BookAvatarIcon(
+                        book = activeBook,
+                        resolveBookCoverUrl = container.repository::resolveBookCoverUrl,
+                        size = 30.dp,
+                        cornerRadius = 10.dp,
+                    )
                     Text(
                         text = bookName,
                         fontSize = 19.sp,
@@ -474,7 +577,12 @@ fun BooksTabScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MobileTopBarActionButton(
-                        onClick = { activeBookId?.let(onOpenBookTags) },
+                        onClick = {
+                            activeBookId?.let { id ->
+                                tagsKey?.let { BooksTabSessionCache.tagsByBookKey.remove(it) }
+                                onOpenBookTags(id)
+                            }
+                        },
                         enabled = activeBookId != null,
                         circleSize = 36.dp,
                         touchTargetSize = 38.dp,
@@ -534,7 +642,7 @@ fun BooksTabScreen(
                 )
             }
 
-            // 顶栏第 2 行（与设计图一致的单行紧凑布局）：左侧横向滚动标签胶囊 + 右侧「进行中 | 已归档 | 笔记」紧凑分段胶囊
+            // 顶栏第 2 行：左侧横向滚动标签胶囊（「全部」已选中时再点弹全部标签 Dialog）+ 右侧紧凑下拉选框（进行中 / 已归档 / 笔记）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -552,7 +660,14 @@ fun BooksTabScreen(
                         CompactFilterPill(
                             text = "全部",
                             selected = allSelected,
-                            onClick = { selectedTagIds = emptySet() },
+                            showDropdownCue = allSelected && bookTags.isNotEmpty(),
+                            onClick = {
+                                if (allSelected) {
+                                    showAllTagsDialog = true
+                                } else {
+                                    selectedTagIds = emptySet()
+                                }
+                            },
                         )
                     }
                     items(bookTags, key = { it.id }) { tag ->
@@ -571,42 +686,76 @@ fun BooksTabScreen(
                     }
                 }
 
-                // 右侧紧凑 3 分段胶囊：进行中 / 已归档 / 笔记
-                val segTrackColor = if (colors.isDark) Color(0xFF1C202A) else Color(0xFFE9ECF1)
-                val segSelectedBg = if (colors.isDark) Color(0xFF2B3140) else Color.White
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(segTrackColor)
-                        .padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BookStreamSegment.entries.forEach { tab ->
-                        val selected = segment == tab
-                        val tabText = if (tab == BookStreamSegment.NOTES && (activeBook?.noteCount ?: 0) > 0) {
-                            "笔记(${activeBook!!.noteCount})"
-                        } else {
-                            tab.label
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (selected) segSelectedBg else Color.Transparent)
-                                .flymbyClickable {
-                                    remoteEvents = null
+                // 右侧「进行中 / 已归档 / 笔记」紧凑下拉选框
+                Box {
+                    val triggerBg = if (colors.isDark) Color(0xFF1C202A) else Color(0xFFEAECEF)
+                    val currentSegmentText = if (segment == BookStreamSegment.NOTES && (activeBook?.noteCount ?: 0) > 0) {
+                        "笔记(${activeBook!!.noteCount})"
+                    } else {
+                        segment.label
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(triggerBg)
+                            .border(0.8.dp, colors.line, RoundedCornerShape(50))
+                            .flymbyClickable { showSegmentMenu = true }
+                            .padding(start = 11.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = currentSegmentText,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.ink1,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "切换视图",
+                            tint = colors.ink3,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showSegmentMenu,
+                        onDismissRequest = { showSegmentMenu = false },
+                        containerColor = colors.bgSurface,
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        BookStreamSegment.entries.forEach { tab ->
+                            val selected = segment == tab
+                            val tabText = if (tab == BookStreamSegment.NOTES && (activeBook?.noteCount ?: 0) > 0) {
+                                "${tab.label} (${activeBook!!.noteCount})"
+                            } else {
+                                tab.label
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = tabText,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (selected) colors.accentBlue else colors.ink1,
+                                    )
+                                },
+                                trailingIcon = if (selected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = colors.accentBlue,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else null,
+                                onClick = {
+                                    showSegmentMenu = false
                                     segment = tab
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = tabText,
-                                fontSize = 11.5.sp,
-                                lineHeight = 14.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) colors.ink1 else colors.ink2,
-                                maxLines = 1,
-                                softWrap = false,
+                                },
                             )
                         }
                     }
@@ -620,6 +769,107 @@ fun BooksTabScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = bottomContentPadding),
+        )
+    }
+
+    // 全部标签选择 Dialog（「全部」已选中状态下再次点击弹出）
+    if (showAllTagsDialog) {
+        AlertDialog(
+            onDismissRequest = { showAllTagsDialog = false },
+            containerColor = colors.bgSurface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "全部标签 (${bookTags.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink1,
+                    )
+                    if (activeBookId != null) {
+                        TextButton(
+                            onClick = {
+                                showAllTagsDialog = false
+                                tagsKey?.let { BooksTabSessionCache.tagsByBookKey.remove(it) }
+                                onOpenBookTags(activeBookId)
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text("管理标签", fontSize = 12.5.sp, color = colors.accentBlue)
+                        }
+                    }
+                }
+            },
+            text = {
+                if (bookTags.isEmpty()) {
+                    Text(
+                        text = "当前事件簿暂无标签，可点击右上角「管理标签」新建。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.ink3,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "支持多选标签筛选当前列表",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.ink3,
+                        )
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            bookTags.forEach { tag ->
+                                val isSelected = tag.id in selectedTagIds
+                                TagChip(
+                                    name = tag.name,
+                                    colorHex = tag.color,
+                                    selected = isSelected,
+                                    isAi = tag.isAiCreated,
+                                    count = if (tag.eventCount > 0) tag.eventCount else null,
+                                    onClick = {
+                                        selectedTagIds = if (isSelected) {
+                                            selectedTagIds - tag.id
+                                        } else {
+                                            selectedTagIds + tag.id
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                MobileGlassButton(
+                    text = "重置全部",
+                    onClick = {
+                        selectedTagIds = emptySet()
+                        showAllTagsDialog = false
+                    },
+                    variant = MobileGlassButtonVariant.Normal,
+                    minHeight = 36.dp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                )
+            },
+            confirmButton = {
+                MobileGlassButton(
+                    text = "完成",
+                    onClick = { showAllTagsDialog = false },
+                    variant = MobileGlassButtonVariant.Primary,
+                    minHeight = 36.dp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                )
+            },
         )
     }
 
@@ -672,20 +922,12 @@ fun BooksTabScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(parseHexColor(book.coverColor, colors.accentBlue)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = book.name.trim().firstOrNull()?.toString() ?: "事",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                        BookAvatarIcon(
+                            book = book,
+                            resolveBookCoverUrl = container.repository::resolveBookCoverUrl,
+                            size = 32.dp,
+                            cornerRadius = 9.dp,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -708,6 +950,9 @@ fun BooksTabScreen(
                         }
                         IconButton(onClick = {
                             showBookSwitcher = false
+                            if (profileId != null) {
+                                BooksTabSessionCache.tagsByBookKey.remove("$profileId|${book.id}")
+                            }
                             onOpenBookTags(book.id)
                         }) {
                             Icon(Icons.Rounded.Tag, contentDescription = "管理标签", tint = colors.ink2)
@@ -797,6 +1042,7 @@ fun BooksTabScreen(
 private fun CompactFilterPill(
     text: String,
     selected: Boolean,
+    showDropdownCue: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = FlyTodoTheme.colors
@@ -807,14 +1053,20 @@ private fun CompactFilterPill(
     }
     val border = if (selected) colors.accentBlueBorder else Color.Transparent
     val fg = if (selected) colors.accentBlue else colors.ink2
-    Box(
+    Row(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(bg)
             .border(1.dp, border, RoundedCornerShape(50))
             .flymbyClickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 5.dp),
-        contentAlignment = Alignment.Center,
+            .padding(
+                start = 11.dp,
+                end = if (showDropdownCue) 7.dp else 11.dp,
+                top = 5.dp,
+                bottom = 5.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             text = text,
@@ -825,6 +1077,14 @@ private fun CompactFilterPill(
             maxLines = 1,
             softWrap = false,
         )
+        if (showDropdownCue) {
+            Icon(
+                imageVector = Icons.Rounded.KeyboardArrowDown,
+                contentDescription = "展开全部标签",
+                tint = fg,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 
@@ -855,7 +1115,7 @@ private fun EventStreamCard(
         archived = !event.isNote && event.isArchived,
         onClick = onCardClick,
     ) {
-        // 第 1 行：通栏标题（字号更紧凑利落，占满整行宽度不被右侧按钮挤压）
+        // 1. 通栏标题
         Text(
             text = displayTitle,
             fontSize = 15.sp,
@@ -867,98 +1127,9 @@ private fun EventStreamCard(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // 第 2 行：左侧「时间 · AI 状态徽章」，右侧同行紧贴「搞定 / 转笔记 / 删除」三枚纯图标圆形按钮
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (event.isNote) {
-                    NoteEntryBadge()
-                }
-                Text(
-                    text = DateTimeUtils.formatRelative(event.convertedToNoteAt ?: event.createdAt),
-                    fontSize = 12.sp,
-                    color = colors.ink3,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                Text(
-                    text = "·",
-                    fontSize = 12.sp,
-                    color = colors.ink3,
-                )
-                AiStatusBadge(aiStatus = event.aiStatus, saveMode = event.saveMode)
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!event.isNote) {
-                    // 纯图标「搞定 / 恢复」
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(pillBg)
-                            .flymbyClickable(onClick = onArchiveClick),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = if (event.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Check,
-                            contentDescription = if (event.isArchived) "恢复" else "搞定归档",
-                            tint = if (event.isArchived) colors.ink2 else colors.green,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-
-                    // 纯图标「转笔记」
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(pillBg)
-                            .flymbyClickable(onClick = onConvertToNoteClick),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Description,
-                            contentDescription = "转笔记",
-                            tint = colors.amber,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    }
-                }
-
-                // 纯图标「删除」
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(pillBg)
-                        .flymbyClickable(onClick = onDeleteClick),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = if (event.isNote) "删除笔记" else "删除事件",
-                        tint = colors.ink3,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
-        }
-
-        // 第 3 行：清爽蓝色 #标签 文字链（对齐设计图，零笨重外框）
+        // 2. 标签文字链
         if (event.tags.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -976,9 +1147,35 @@ private fun EventStreamCard(
             }
         }
 
-        // 多图自适应网格
+        // 3. AI 摘要（单行）
+        val hasAiSummary = event.aiBrief.isNotBlank() || event.aiSummary.isNotBlank()
+        if (hasAiSummary) {
+            val briefText = event.aiBrief.ifBlank {
+                event.aiSummary.lineSequence().firstOrNull { it.isNotBlank() }?.take(120).orEmpty()
+            }
+            if (briefText.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = briefText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.ink2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else if (event.note.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            FlyMarkdownView(
+                markdown = event.note,
+                compact = true,
+                maxBlocks = 2,
+            )
+        }
+
+        // 4. 图片小图条 / 音频胶囊
         if (event.images.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             ImageAdaptiveGrid(
                 images = event.images,
                 resolveUrl = { resolveMediaUrl(it) },
@@ -986,9 +1183,8 @@ private fun EventStreamCard(
             )
         }
 
-        // 胶囊语音播放条
         if (event.audios.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 event.audios.forEach { audio ->
                     AudioPlayerPill(
@@ -1001,53 +1197,10 @@ private fun EventStreamCard(
             }
         }
 
-        // AI 摘要卡片（浅灰圆角容器 + 左侧 3dp 亮蓝竖条，对齐设计图）
-        val hasAiSummary = event.aiBrief.isNotBlank() || event.aiSummary.isNotBlank()
-        if (hasAiSummary) {
-            val briefText = event.aiBrief.ifBlank {
-                event.aiSummary.lineSequence().firstOrNull { it.isNotBlank() }?.take(120).orEmpty()
-            }
-            if (briefText.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.bgSubtle)
-                        .padding(horizontal = 11.dp, vertical = 10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(3.dp)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(colors.accentBlue),
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = briefText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.ink2,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        } else if (event.note.isNotBlank()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            FlyMarkdownView(
-                markdown = event.note,
-                compact = true,
-                maxBlocks = 4,
-            )
-        }
-
-        // 独立可操作的关联待办快处区（圆形勾选框 + 右对齐截止时间，对齐设计图）
+        // 5. 待办条目
         if (!event.isNote && event.todos.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 event.todos.take(3).forEach { todo ->
                     Row(
                         modifier = Modifier
@@ -1060,7 +1213,7 @@ private fun EventStreamCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(20.dp)
+                                .size(19.dp)
                                 .clip(CircleShape)
                                 .background(if (todo.isDone) colors.accentBlue else Color.Transparent)
                                 .border(
@@ -1075,7 +1228,7 @@ private fun EventStreamCard(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = "已完成",
                                     tint = Color.White,
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size(12.dp),
                                 )
                             }
                         }
@@ -1112,6 +1265,87 @@ private fun EventStreamCard(
                         text = "还有 ${event.todos.size - 3} 条待办 →",
                         style = MaterialTheme.typography.labelMedium,
                         color = colors.accentBlue,
+                    )
+                }
+            }
+        }
+
+        // 6. 底栏：左侧「已总结标记 · 时间」，右侧同行「搞定 / 转笔记 / 删除」三枚纯图标圆形按钮
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (event.isNote) {
+                    NoteEntryBadge()
+                }
+                AiStatusBadge(aiStatus = event.aiStatus, saveMode = event.saveMode)
+                Text(
+                    text = DateTimeUtils.formatRelative(event.convertedToNoteAt ?: event.createdAt),
+                    fontSize = 12.sp,
+                    color = colors.ink3,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!event.isNote) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .flymbyClickable(onClick = onArchiveClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (event.isArchived) Icons.Rounded.Unarchive else Icons.Rounded.Check,
+                            contentDescription = if (event.isArchived) "恢复" else "搞定归档",
+                            tint = if (event.isArchived) colors.ink2 else colors.green,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(pillBg)
+                            .flymbyClickable(onClick = onConvertToNoteClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = "转笔记",
+                            tint = colors.amber,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .flymbyClickable(onClick = onDeleteClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = if (event.isNote) "删除笔记" else "删除事件",
+                        tint = colors.ink3,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }

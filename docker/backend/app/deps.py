@@ -12,7 +12,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 
 from app.config import settings
 from app.database import Database, SqliteConnection, dt_to_iso, utc_now_iso
-from app.security import SlidingWindowRateLimiter, create_opaque_token, hash_token
+from app.security import API_TOKEN_PREFIX, SlidingWindowRateLimiter, create_opaque_token, hash_token
 
 db = Database(settings.sqlite_path)
 rate_limiter = SlidingWindowRateLimiter()
@@ -27,6 +27,8 @@ class CurrentUser:
     timezone: str
     session_id: UUID
     default_book_id: UUID
+    auth_type: str = "session"
+    api_token_id: UUID | None = None
 
 
 async def get_db() -> Database:
@@ -57,8 +59,67 @@ def extract_bearer_token(authorization: str | None) -> str | None:
 
 
 async def resolve_user_by_token(database: Database, raw_token: str) -> CurrentUser | None:
-    token_digest = hash_token(raw_token)
+    cleaned = raw_token.strip()
+    if not cleaned:
+        return None
+    token_digest = hash_token(cleaned)
     async with database.acquire() as conn:
+        if cleaned.startswith(API_TOKEN_PREFIX):
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    u.id,
+                    u.username,
+                    u.display_name,
+                    u.role,
+                    u.timezone,
+                    u.is_active,
+                    t.id AS api_token_id,
+                    t.expires_at,
+                    t.revoked_at,
+                    (
+                        SELECT eb.id
+                        FROM event_books eb
+                        WHERE eb.owner_id = u.id AND eb.is_default = 1
+                        LIMIT 1
+                    ) AS default_book_id
+                FROM user_api_tokens t
+                JOIN users u ON u.id = t.user_id
+                WHERE t.token_hash = ?
+                """,
+                token_digest,
+            )
+            if not row:
+                return None
+            if not bool(row["is_active"]) or row["revoked_at"] is not None:
+                return None
+            if row["expires_at"] is not None:
+                exp = parse_dt(row["expires_at"])
+                if exp is None or exp <= datetime.now(timezone.utc):
+                    return None
+            user_uuid = UUID(row["id"])
+            default_book_id_raw = row["default_book_id"]
+            if default_book_id_raw is None:
+                default_book_id = await ensure_default_event_book(conn, user_uuid)
+            else:
+                default_book_id = UUID(default_book_id_raw)
+            await conn.execute(
+                "UPDATE user_api_tokens SET last_used_at = ? WHERE id = ?",
+                utc_now_iso(),
+                row["api_token_id"],
+            )
+            return CurrentUser(
+                id=user_uuid,
+                username=row["username"],
+                display_name=row["display_name"],
+                role=row["role"],
+                timezone=row["timezone"],
+                session_id=UUID(int=0),
+                default_book_id=default_book_id,
+                auth_type="api_token",
+                api_token_id=UUID(row["api_token_id"]),
+            )
+
         row = await conn.fetchrow(
             """
             SELECT
@@ -109,15 +170,23 @@ async def resolve_user_by_token(database: Database, raw_token: str) -> CurrentUs
             timezone=row["timezone"],
             session_id=UUID(row["session_id"]),
             default_book_id=default_book_id,
+            auth_type="session",
+            api_token_id=None,
         )
 
 
 async def get_current_user(
     request: Request,
     authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     database: Database = Depends(get_db),
 ) -> CurrentUser:
-    raw_token = extract_bearer_token(authorization) or request.query_params.get("token")
+    raw_token = (
+        extract_bearer_token(authorization)
+        or (x_api_key.strip() if x_api_key else None)
+        or request.query_params.get("token")
+        or request.query_params.get("api_key")
+    )
     if not raw_token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="未登录或登录已过期")
     user = await resolve_user_by_token(database, raw_token)

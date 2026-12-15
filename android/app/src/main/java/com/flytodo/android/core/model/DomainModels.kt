@@ -80,10 +80,10 @@ data class DraftEvent(
 )
 
 enum class TodoViewFilter(val apiValue: String, val label: String) {
+    ALL("all", "全部"),
     TODAY("today", "今日"),
     UPCOMING("upcoming", "即将到期"),
     OVERDUE("overdue", "已逾期"),
-    ALL("all", "全部"),
     COMPLETED("completed", "已完成"),
 }
 

@@ -15,31 +15,34 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
@@ -53,21 +56,16 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -77,6 +75,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +86,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +110,14 @@ import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.NoteEntryBadge
 import com.flytodo.android.core.designsystem.PriorityDot
 import com.flytodo.android.core.designsystem.TagChip
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
+import com.flytodo.android.core.designsystem.flymby.MobileTopBarActionButton
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurBackdrop
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarBlurState
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarScrollFraction
 import com.flytodo.android.core.model.AttachmentType
 import com.flytodo.android.core.model.EventItem
 import com.flytodo.android.core.model.EventUpdateRequest
@@ -145,7 +154,20 @@ fun EventDetailScreen(
     val colors = FlyTodoTheme.colors
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val listState = rememberLazyListState()
+    val titleBlurState = rememberMobileTitleBarBlurState()
+    val titleBlurFraction = rememberMobileTitleBarScrollFraction(listState)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = if (headerHeightPx > 0) {
+        with(density) { headerHeightPx.toDp() }
+    } else {
+        statusBarTop + 56.dp
+    }
 
     val activeProfile by container.repository.activeProfileState.collectAsState()
     val profileId = activeProfile?.profileId
@@ -315,164 +337,33 @@ fun EventDetailScreen(
 
     val currentEvent = event
 
-    Scaffold(
-        containerColor = colors.bgCanvas,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Surface(color = colors.bgSurface) {
-                Column(modifier = Modifier.statusBarsPadding()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = {
-                            if (isDirty) showDirtyDialog = true else onNavigateBack()
-                        }) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.ink1)
-                        }
-
-                        // 所属事件簿胶囊（点击跨簿迁移）
-                        if (currentEvent != null) {
-                            Surface(
-                                onClick = { showMoveBookSheet = true },
-                                shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
-                                color = colors.bgSubtle,
-                                border = BorderStroke(1.dp, colors.line),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = currentEvent.bookName.ifBlank { "事件簿" },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = colors.ink1,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "迁移事件簿", tint = colors.ink3, modifier = Modifier.size(16.dp))
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.weight(1f))
-
-                        // 非笔记事件顶栏直接提供「转笔记」按钮（位于搞定/更多旁）
-                        if (currentEvent != null && !currentEvent.isNote && !isDirty) {
-                            TextButton(
-                                onClick = { showConvertToNoteDialog = true },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Description,
-                                    contentDescription = "转笔记",
-                                    tint = colors.amber,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(3.dp))
-                                Text(
-                                    text = "转笔记",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.amber,
-                                )
-                            }
-                        }
-
-                        // 触发/重跑 AI
-                        IconButton(
-                            onClick = { showReanalyzeDialog = true },
-                            enabled = currentEvent != null,
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = "AI 解析", tint = colors.accentBlue)
-                        }
-
-                        if (isDirty) {
-                            Button(
-                                onClick = { saveTextChanges(popAfterSave = false) },
-                                enabled = !saving,
-                                shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            ) {
-                                Text(if (saving) "保存中" else "保存", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-
-                        Box {
-                            IconButton(onClick = { showMoreMenu = true }) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作", tint = colors.ink2)
-                            }
-                            DropdownMenu(
-                                expanded = showMoreMenu,
-                                onDismissRequest = { showMoreMenu = false },
-                            ) {
-                                if (currentEvent != null) {
-                                    if (!currentEvent.isNote) {
-                                        DropdownMenuItem(
-                                            text = { Text("转为笔记", color = colors.amber) },
-                                            onClick = {
-                                                showMoreMenu = false
-                                                showConvertToNoteDialog = true
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(if (currentEvent.isArchived) "恢复进行中" else "✓ 搞定归档") },
-                                            onClick = {
-                                                showMoreMenu = false
-                                                val pendingTodos = currentEvent.todos.count { !it.isDone }
-                                                if (!currentEvent.isArchived && pendingTodos > 0) {
-                                                    showArchiveDialog = true
-                                                } else {
-                                                    scope.launch {
-                                                        container.repository.updateEvent(
-                                                            eventId,
-                                                            EventUpdateRequest(isArchived = !currentEvent.isArchived),
-                                                        ).onSuccess {
-                                                            applyLoadedEvent(it, forceResetFields = false)
-                                                            snackbarHostState.showSnackbar(
-                                                                if (it.isArchived) "已归档" else "已恢复进行中"
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(if (currentEvent.isNote) "删除笔记" else "删除事件", color = colors.red) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showDeleteDialog = true
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider(thickness = 1.dp, color = colors.line)
-                }
-            }
-        },
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
         if (loading && currentEvent == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(top = headerHeightDp),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(color = colors.accentBlue)
             }
         } else if (currentEvent != null) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .mobileTitleBarBlurSource(titleBlurState)
                     .imePadding(),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = headerHeightDp + 8.dp,
+                    bottom = navBarBottom + 32.dp,
+                ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // 1. 无框大标题 + 元信息 + 内联标签行
@@ -601,9 +492,13 @@ fun EventDetailScreen(
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = colors.red,
                                         )
-                                        OutlinedButton(onClick = { showReanalyzeDialog = true }) {
-                                            Text("重试 AI 分析")
-                                        }
+                                        MobileGlassButton(
+                                            text = "重试 AI 分析",
+                                            onClick = { showReanalyzeDialog = true },
+                                            variant = MobileGlassButtonVariant.Normal,
+                                            minHeight = 36.dp,
+                                            contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                                        )
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
@@ -626,34 +521,20 @@ fun EventDetailScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(IntrinsicSize.Min),
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(3.dp)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(colors.summaryBar),
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        if (aiBrief.isNotBlank()) {
-                                            Text(
-                                                text = aiBrief,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = colors.ink1,
-                                            )
-                                        }
-                                        if (aiSummary.isNotBlank()) {
-                                            FlyMarkdownView(markdown = aiSummary)
-                                        }
+                                    if (aiBrief.isNotBlank()) {
+                                        Text(
+                                            text = aiBrief,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = colors.ink1,
+                                        )
+                                    }
+                                    if (aiSummary.isNotBlank()) {
+                                        FlyMarkdownView(markdown = aiSummary)
                                     }
                                 }
                             }
@@ -795,7 +676,7 @@ fun EventDetailScreen(
                                         }
                                     }),
                                 )
-                                IconButton(
+                                MobileGlassButton(
                                     onClick = {
                                         val cleaned = quickTodoTitle.trim()
                                         if (cleaned.isNotEmpty()) {
@@ -814,8 +695,12 @@ fun EventDetailScreen(
                                         }
                                     },
                                     enabled = quickTodoTitle.isNotBlank(),
+                                    variant = MobileGlassButtonVariant.Primary,
+                                    minWidth = 46.dp,
+                                    minHeight = 44.dp,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "添加待办", tint = colors.accentBlue)
+                                    Icon(Icons.Rounded.Add, contentDescription = "添加待办", modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -835,12 +720,17 @@ fun EventDetailScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.ink1,
                             )
-                            TextButton(onClick = {
-                                appendImagesLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }) {
-                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                            MobileGlassButton(
+                                onClick = {
+                                    appendImagesLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                variant = MobileGlassButtonVariant.Normal,
+                                minHeight = 32.dp,
+                                contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                            ) {
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("追加图片")
+                                Text("追加图片", fontSize = 13.sp)
                             }
                         }
 
@@ -902,7 +792,7 @@ fun EventDetailScreen(
                                                     enabled = idx > 0,
                                                     modifier = Modifier.size(26.dp),
                                                 ) {
-                                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "前移", modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = "前移", modifier = Modifier.size(16.dp))
                                                 }
                                                 IconButton(
                                                     onClick = {
@@ -920,7 +810,7 @@ fun EventDetailScreen(
                                                     enabled = idx < currentEvent.images.lastIndex,
                                                     modifier = Modifier.size(26.dp),
                                                 ) {
-                                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "后移", modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = "后移", modifier = Modifier.size(16.dp))
                                                 }
                                             }
                                         }
@@ -946,10 +836,15 @@ fun EventDetailScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.ink1,
                             )
-                            TextButton(onClick = { appendAudioLauncher.launch(arrayOf("audio/*")) }) {
-                                Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
+                            MobileGlassButton(
+                                onClick = { appendAudioLauncher.launch(arrayOf("audio/*")) },
+                                variant = MobileGlassButtonVariant.Normal,
+                                minHeight = 32.dp,
+                                contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                            ) {
+                                Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("追加音频")
+                                Text("追加音频", fontSize = 13.sp)
                             }
                         }
 
@@ -985,9 +880,177 @@ fun EventDetailScreen(
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(24.dp)) }
             }
         }
+
+        // 悬浮沉浸式顶栏（Flymby 三阶渐进模糊 + 圆形液态玻璃按钮）
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .mobileTitleBarBlurBackdrop(
+                    state = titleBlurState,
+                    blurFraction = titleBlurFraction,
+                )
+                .onSizeChanged { headerHeightPx = it.height }
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MobileTopBarActionButton(
+                onClick = {
+                    if (isDirty) showDirtyDialog = true else onNavigateBack()
+                },
+                circleSize = 38.dp,
+                touchTargetSize = 40.dp,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                    contentDescription = "返回",
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            // 所属事件簿胶囊（点击跨簿迁移）
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (currentEvent != null) {
+                    Surface(
+                        onClick = { showMoveBookSheet = true },
+                        shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
+                        color = colors.bgSubtle,
+                        border = BorderStroke(1.dp, colors.line),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = currentEvent.bookName.ifBlank { "事件簿" },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.ink1,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "迁移事件簿",
+                                tint = colors.ink3,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 非笔记事件顶栏直接提供「转笔记」圆形玻璃按钮
+            if (currentEvent != null && !currentEvent.isNote && !isDirty) {
+                MobileTopBarActionButton(
+                    onClick = { showConvertToNoteDialog = true },
+                    contentColor = colors.amber,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Description,
+                        contentDescription = "转笔记",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+
+            // 触发/重跑 AI
+            MobileTopBarActionButton(
+                onClick = { showReanalyzeDialog = true },
+                enabled = currentEvent != null,
+                contentColor = colors.accentBlue,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "AI 解析",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            if (isDirty) {
+                MobileGlassButton(
+                    text = if (saving) "保存中" else "保存",
+                    onClick = { saveTextChanges(popAfterSave = false) },
+                    enabled = !saving,
+                    variant = MobileGlassButtonVariant.Primary,
+                    fontSize = 13.sp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                    minWidth = 52.dp,
+                    minHeight = 36.dp,
+                )
+            }
+
+            Box {
+                MobileTopBarActionButton(onClick = { showMoreMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "更多操作",
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                ) {
+                    if (currentEvent != null) {
+                        if (!currentEvent.isNote) {
+                            DropdownMenuItem(
+                                text = { Text("转为笔记", color = colors.amber) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    showConvertToNoteDialog = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (currentEvent.isArchived) "恢复进行中" else "✓ 搞定归档") },
+                                onClick = {
+                                    showMoreMenu = false
+                                    val pendingTodos = currentEvent.todos.count { !it.isDone }
+                                    if (!currentEvent.isArchived && pendingTodos > 0) {
+                                        showArchiveDialog = true
+                                    } else {
+                                        scope.launch {
+                                            container.repository.updateEvent(
+                                                eventId,
+                                                EventUpdateRequest(isArchived = !currentEvent.isArchived),
+                                            ).onSuccess {
+                                                applyLoadedEvent(it, forceResetFields = false)
+                                                snackbarHostState.showSnackbar(
+                                                    if (it.isArchived) "已归档" else "已恢复进行中"
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text(if (currentEvent.isNote) "删除笔记" else "删除事件", color = colors.red) },
+                            onClick = {
+                                showMoreMenu = false
+                                showDeleteDialog = true
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .imePadding()
+                .padding(bottom = navBarBottom + 12.dp),
+        )
     }
 
     // 跨事件簿迁移 Sheet
@@ -996,6 +1059,7 @@ fun EventDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1040,6 +1104,7 @@ fun EventDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1056,7 +1121,8 @@ fun EventDetailScreen(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    Button(
+                    MobileGlassButton(
+                        text = "添加",
                         onClick = {
                             val cleaned = newTagInput.trim()
                             if (cleaned.isNotEmpty()) {
@@ -1076,7 +1142,9 @@ fun EventDetailScreen(
                             }
                         },
                         enabled = newTagInput.isNotBlank(),
-                    ) { Text("添加") }
+                        variant = MobileGlassButtonVariant.Primary,
+                        minHeight = 44.dp,
+                    )
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     bookTags.forEach { tag ->

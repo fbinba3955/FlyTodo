@@ -58,9 +58,53 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.flytodo.android.core.model.EventAudioItem
+import com.flytodo.android.core.model.EventBookItem
 import com.flytodo.android.core.model.EventImageItem
 import com.flytodo.android.core.model.PlaybackState
 import com.flytodo.android.core.util.DateTimeUtils
+
+@Composable
+fun BookAvatarIcon(
+    book: EventBookItem?,
+    resolveBookCoverUrl: (EventBookItem?) -> String,
+    size: Dp = 30.dp,
+    cornerRadius: Dp = 10.dp,
+    showCharFallback: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FlyTodoTheme.colors
+    val coverUrl = remember(book?.id, book?.coverThumbUrl, book?.coverUrl, book?.updatedAt) {
+        resolveBookCoverUrl(book)
+    }
+    val shape = RoundedCornerShape(cornerRadius)
+    val badgeChar = book?.name?.trim()?.firstOrNull()?.toString() ?: "事"
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(parseHexColor(book?.coverColor, colors.accentBlue)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (showCharFallback) {
+            Text(
+                text = badgeChar,
+                color = Color.White,
+                fontSize = (size.value * 0.47f).coerceIn(9f, 18f).sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+        if (coverUrl.isNotBlank()) {
+            AsyncImage(
+                model = coverUrl,
+                contentDescription = book?.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
 
 @Composable
 fun FlyCard(
@@ -358,74 +402,45 @@ fun ImageAdaptiveGrid(
 ) {
     if (images.isEmpty()) return
     val colors = FlyTodoTheme.colors
-    val shape = RoundedCornerShape(FlyTodoDimens.radiusLg)
+    val shape = RoundedCornerShape(10.dp)
+    val maxVisible = 4
+    val visibleImages = images.take(maxVisible)
+    val overflowCount = (images.size - maxVisible).coerceAtLeast(0)
 
-    when (images.size) {
-        1 -> {
-            AsyncImage(
-                model = resolveUrl(images[0].thumbUrl.ifBlank { images[0].originalUrl }),
-                contentDescription = images[0].originalFilename,
-                contentScale = ContentScale.Crop,
-                modifier = modifier
-                    .fillMaxWidth()
-                    .height(210.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        visibleImages.forEachIndexed { idx, img ->
+            val isLastOverflow = idx == maxVisible - 1 && overflowCount > 0
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
                     .clip(shape)
                     .background(colors.bgSubtle)
-                    .border(1.dp, colors.line, shape)
-                    .clickable { onImageClick(0) },
-            )
-        }
-        2 -> {
-            Row(
-                modifier = modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    .border(0.6.dp, colors.line, shape)
+                    .clickable { onImageClick(idx) },
             ) {
-                images.forEachIndexed { idx, img ->
-                    AsyncImage(
-                        model = resolveUrl(img.thumbUrl.ifBlank { img.originalUrl }),
-                        contentDescription = img.originalFilename,
-                        contentScale = ContentScale.Crop,
+                AsyncImage(
+                    model = resolveUrl(img.thumbUrl.ifBlank { img.originalUrl }),
+                    contentDescription = img.originalFilename,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isLastOverflow) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1.1f)
-                            .clip(shape)
-                            .background(colors.bgSubtle)
-                            .border(1.dp, colors.line, shape)
-                            .clickable { onImageClick(idx) },
-                    )
-                }
-            }
-        }
-        else -> {
-            val cols = if (images.size == 4) 2 else 3
-            val rows = images.chunked(cols)
-            Column(
-                modifier = modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                rows.forEachIndexed { rowIdx, rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .fillMaxSize()
+                            .background(Color(0x88000000)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        rowItems.forEachIndexed { colIdx, img ->
-                            val globalIdx = rowIdx * cols + colIdx
-                            AsyncImage(
-                                model = resolveUrl(img.thumbUrl.ifBlank { img.originalUrl }),
-                                contentDescription = img.originalFilename,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .aspectRatio(1f)
-                                    .clip(shape)
-                                    .background(colors.bgSubtle)
-                                    .border(1.dp, colors.line, shape)
-                                    .clickable { onImageClick(globalIdx) },
-                            )
-                        }
-                        repeat(cols - rowItems.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                        Text(
+                            text = "+$overflowCount",
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }

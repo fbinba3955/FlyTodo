@@ -52,7 +52,7 @@ export class AppStateStore {
   @Trace notesSelectedTagIds: string[] = []
   @Trace notesSearchQuery: string = ''
 
-  @Trace todoView: string = 'today' // 'today' | 'upcoming' | 'overdue' | 'all' | 'completed'
+  @Trace todoView: string = 'all' // 'all' | 'today' | 'upcoming' | 'overdue' | 'completed'
   @Trace todoBookFilterId: string = ''
   @Trace todos: TodoItem[] = []
   @Trace todosLoading: boolean = false

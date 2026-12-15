@@ -268,9 +268,9 @@ async def list_todos(
         local_now = now_utc.astimezone(tz)
         today_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
         today_end = today_start + timedelta(days=1)
-        params.extend([dt_to_iso(today_start), dt_to_iso(today_end)])
+        params.append(dt_to_iso(today_end))
         conditions.append("t.status IN ('pending', 'in_progress')")
-        conditions.append("t.due_at >= ? AND t.due_at < ?")
+        conditions.append("t.due_at IS NOT NULL AND t.due_at < ?")
     elif view == "upcoming":
         tz = _resolve_timezone(user.timezone)
         local_now = now_utc.astimezone(tz)

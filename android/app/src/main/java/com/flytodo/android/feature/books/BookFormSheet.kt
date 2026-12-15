@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,14 +29,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -60,6 +59,8 @@ import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.PresetColorPicker
 import com.flytodo.android.core.designsystem.PresetPaletteColors
 import com.flytodo.android.core.designsystem.TagChip
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
 import com.flytodo.android.core.model.AttachmentType
 import com.flytodo.android.core.model.EventBookItem
 import com.flytodo.android.core.model.TagItem
@@ -145,6 +146,7 @@ fun BookFormSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -183,9 +185,8 @@ fun BookFormSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val previewModel: Any? = pendingCoverFile ?: editingBook?.coverThumbUrl?.let {
-                    container.repository.resolveMediaUrl(it)
-                }
+                val previewModel: Any? = pendingCoverFile
+                    ?: container.repository.resolveBookCoverUrl(editingBook).takeIf { it.isNotBlank() }
                 if (previewModel != null) {
                     AsyncImage(
                         model = previewModel,
@@ -197,10 +198,11 @@ fun BookFormSheet(
                             .border(1.dp, colors.line, RoundedCornerShape(FlyTodoDimens.radiusMd)),
                     )
                 }
-                OutlinedButton(
+                MobileGlassButton(
                     onClick = {
                         coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
+                    variant = MobileGlassButtonVariant.Normal,
                 ) {
                     Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -243,10 +245,10 @@ fun BookFormSheet(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                Button(
+                MobileGlassButton(
                     onClick = {
                         val cleaned = tagInput.trim()
-                        if (cleaned.isEmpty()) return@Button
+                        if (cleaned.isEmpty()) return@MobileGlassButton
                         if (editingBook == null) {
                             if (presetTags.none { it.first.equals(cleaned, ignoreCase = true) }) {
                                 presetTags = presetTags + (cleaned to tagColor)
@@ -264,8 +266,10 @@ fun BookFormSheet(
                         }
                     },
                     enabled = tagInput.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
-                    shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
+                    variant = MobileGlassButtonVariant.Primary,
+                    minWidth = 46.dp,
+                    minHeight = 44.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
@@ -321,19 +325,19 @@ fun BookFormSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (editingBook != null && !editingBook.isDefault) {
-                    OutlinedButton(
+                    MobileGlassButton(
                         onClick = { showDeleteDialog = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.red),
-                        shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
+                        variant = MobileGlassButtonVariant.Danger,
+                        modifier = Modifier.height(46.dp),
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("删除")
                     }
                 }
-                Button(
+                MobileGlassButton(
                     onClick = {
-                        if (saving || name.isBlank()) return@Button
+                        if (saving || name.isBlank()) return@MobileGlassButton
                         scope.launch {
                             saving = true
                             errorMsg = null
@@ -363,11 +367,10 @@ fun BookFormSheet(
                         }
                     },
                     enabled = !saving && name.isNotBlank(),
+                    variant = MobileGlassButtonVariant.Primary,
                     modifier = Modifier
                         .weight(1f)
                         .height(46.dp),
-                    shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
                 ) {
                     Text(if (saving) "保存中…" else "保存", fontWeight = FontWeight.SemiBold)
                 }

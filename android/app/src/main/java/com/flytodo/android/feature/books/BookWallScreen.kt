@@ -2,41 +2,42 @@ package com.flytodo.android.feature.books
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Tag
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,20 +47,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.flytodo.android.AppContainer
 import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
+import com.flytodo.android.core.designsystem.flymby.MobileStandardTitleBar
+import com.flytodo.android.core.designsystem.flymby.flymbyClickable
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarBlurState
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarScrollFraction
 import com.flytodo.android.core.designsystem.parseHexColor
 import com.flytodo.android.core.model.EventBookItem
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
- * 事件簿封面墙与管理页（独立入栈路由：books_manage）。
+ * 事件簿封面墙与管理页（独立入栈路由：books_manage）：
+ * 全屏沉浸式 + 复用 Flymby 标准液态玻璃标题栏、三阶渐进模糊与液态玻璃胶囊按钮。
  */
 @Composable
 fun BookWallScreen(
@@ -70,6 +83,15 @@ fun BookWallScreen(
 ) {
     val colors = FlyTodoTheme.colors
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val gridState = rememberLazyGridState()
+    val titleBlurState = rememberMobileTitleBarBlurState()
+    val titleBlurFraction = rememberMobileTitleBarScrollFraction(gridState)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = if (headerHeightPx > 0) with(density) { headerHeightPx.toDp() } else statusBarTop + 56.dp
+
     val activeProfile by container.repository.activeProfileState.collectAsState()
     val profileId = activeProfile?.profileId
     val books by remember(profileId) {
@@ -83,48 +105,23 @@ fun BookWallScreen(
         container.repository.refreshBooks()
     }
 
-    Scaffold(
-        containerColor = colors.bgCanvas,
-        topBar = {
-            Surface(color = colors.bgSurface) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.ink1)
-                    }
-                    Text(
-                        text = "全部事件簿",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.ink1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(
-                        onClick = {
-                            editingBook = null
-                            showFormSheet = true
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
-                        shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("新建", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        },
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(2),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+                .mobileTitleBarBlurSource(titleBlurState),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = headerHeightDp + 10.dp,
+                bottom = navBarBottom + 24.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -134,7 +131,7 @@ fun BookWallScreen(
                 BookCoverCard(
                     book = book,
                     isSelected = isSelected,
-                    coverUrl = book.coverThumbUrl?.let { container.repository.resolveMediaUrl(it) },
+                    coverUrl = container.repository.resolveBookCoverUrl(book).takeIf { it.isNotBlank() },
                     onClick = {
                         scope.launch {
                             container.repository.updateLastActiveBook(book.id)
@@ -147,6 +144,31 @@ fun BookWallScreen(
                     },
                     onManageTags = { onOpenBookTags(book.id) },
                 )
+            }
+        }
+
+        // 复用 Flymby 悬浮沉浸式标准标题栏 + 液态玻璃「新建」主按钮
+        MobileStandardTitleBar(
+            title = "全部事件簿",
+            onBack = onNavigateBack,
+            blurState = titleBlurState,
+            blurFraction = titleBlurFraction,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { headerHeightPx = it.height },
+        ) {
+            MobileGlassButton(
+                onClick = {
+                    editingBook = null
+                    showFormSheet = true
+                },
+                variant = MobileGlassButtonVariant.Primary,
+                minHeight = 36.dp,
+                contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(3.dp))
+                Text("新建", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -174,22 +196,24 @@ private fun BookCoverCard(
     val colors = FlyTodoTheme.colors
     val accent = parseHexColor(book.coverColor, colors.accentBlue)
     val shape = RoundedCornerShape(FlyTodoDimens.radiusCard)
+    val actionBg = if (colors.isDark) Color(0xFF222733) else Color(0xFFF1F3F6)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable(onClick = onClick),
+            .flymbyClickable(onClick = onClick),
         shape = shape,
         color = colors.bgSurface,
-        border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.accentBlue else colors.line),
+        border = BorderStroke(if (isSelected) 1.5.dp else 0.7.dp, if (isSelected) colors.accentBlue else colors.line),
+        shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
     ) {
         Column {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(84.dp)
-                    .background(accent.copy(alpha = 0.16f)),
+                    .background(accent.copy(alpha = if (colors.isDark) 0.24f else 0.14f)),
             ) {
                 if (!coverUrl.isNullOrBlank()) {
                     AsyncImage(
@@ -202,9 +226,25 @@ private fun BookCoverCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(5.dp)
                             .background(accent),
                     )
+                    // 无封面图时居中呈现彩色首字徽标
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = book.name.trim().firstOrNull()?.toString() ?: "事",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
 
                 if (book.isDefault) {
@@ -230,7 +270,8 @@ private fun BookCoverCard(
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(
                     text = book.name,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.ink1,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -250,17 +291,44 @@ private fun BookCoverCard(
                     text = "${book.eventCount} 事件 · ${book.noteCount} 笔记 · ${book.pendingTodoCount} 待办",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.ink2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onManageTags, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Tag, contentDescription = "管理标签", tint = colors.ink2, modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(actionBg)
+                            .flymbyClickable(onClick = onManageTags),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tag,
+                            contentDescription = "管理标签",
+                            tint = colors.accentBlue,
+                            modifier = Modifier.size(15.dp),
+                        )
                     }
-                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "编辑事件簿", tint = colors.ink2, modifier = Modifier.size(18.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(actionBg)
+                            .flymbyClickable(onClick = onEdit),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "编辑事件簿",
+                            tint = colors.ink2,
+                            modifier = Modifier.size(15.dp),
+                        )
                     }
                 }
             }

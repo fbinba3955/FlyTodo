@@ -1,50 +1,65 @@
 package com.flytodo.android.feature.composer
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flytodo.android.AppContainer
 import com.flytodo.android.core.designsystem.EmptyStateView
 import com.flytodo.android.core.designsystem.FlyCard
 import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
+import com.flytodo.android.core.designsystem.flymby.MobileStandardTitleBar
+import com.flytodo.android.core.designsystem.flymby.flymbyClickable
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarBlurState
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarScrollFraction
 import com.flytodo.android.core.model.AttachmentType
 import com.flytodo.android.core.model.DraftEvent
 import com.flytodo.android.core.model.DraftStatus
@@ -56,8 +71,7 @@ import java.util.Locale
 
 /**
  * 离线草稿箱（独立入栈路由：drafts）：
- * 展示 LOCAL_DRAFT / QUEUED / UPLOADING / FAILED_RETRYABLE / FAILED_FATAL，
- * 支持单条重试、全部续传、进入记录器修改重发、删除并清理沙箱文件。
+ * 全屏沉浸式 + Flymby 液态玻璃标题栏与胶囊操作按钮。
  */
 @Composable
 fun DraftBoxScreen(
@@ -67,50 +81,37 @@ fun DraftBoxScreen(
 ) {
     val colors = FlyTodoTheme.colors
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+    val titleBlurState = rememberMobileTitleBarBlurState()
+    val titleBlurFraction = rememberMobileTitleBarScrollFraction(listState)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = if (headerHeightPx > 0) with(density) { headerHeightPx.toDp() } else statusBarTop + 56.dp
+
     val activeProfile by container.repository.activeProfileState.collectAsState()
     val profileId = activeProfile?.profileId
     val drafts by remember(profileId) {
         if (profileId != null) container.repository.observeDrafts(profileId) else flowOf(emptyList())
     }.collectAsState(initial = emptyList())
 
-    Scaffold(
-        containerColor = colors.bgCanvas,
-        topBar = {
-            Surface(color = colors.bgSurface) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = colors.ink1)
-                    }
-                    Text(
-                        text = "离线草稿箱",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.ink1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (drafts.isNotEmpty() && profileId != null) {
-                        TextButton(onClick = {
-                            scope.launch { container.repository.retryAllDrafts(profileId) }
-                        }) {
-                            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text("全部续传")
-                        }
-                    }
-                }
-            }
-        },
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+                .mobileTitleBarBlurSource(titleBlurState),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = headerHeightDp + 10.dp,
+                bottom = navBarBottom + 24.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (drafts.isEmpty()) {
@@ -131,6 +132,29 @@ fun DraftBoxScreen(
                 }
             }
         }
+
+        MobileStandardTitleBar(
+            title = "离线草稿箱",
+            onBack = onNavigateBack,
+            blurState = titleBlurState,
+            blurFraction = titleBlurFraction,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { headerHeightPx = it.height },
+        ) {
+            if (drafts.isNotEmpty() && profileId != null) {
+                MobileGlassButton(
+                    onClick = { scope.launch { container.repository.retryAllDrafts(profileId) } },
+                    variant = MobileGlassButtonVariant.Primary,
+                    minHeight = 36.dp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                ) {
+                    Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("全部续传", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
+                }
+            }
+        }
     }
 }
 
@@ -142,6 +166,7 @@ private fun DraftCard(
     onDelete: () -> Unit,
 ) {
     val colors = FlyTodoTheme.colors
+    val actionBg = if (colors.isDark) Color(0xFF222733) else Color(0xFFF1F3F6)
     val imgCount = draft.attachments.count { it.type == AttachmentType.IMAGE }
     val audCount = draft.attachments.count { it.type == AttachmentType.AUDIO }
     val timeStr = remember(draft.updatedAt) {
@@ -171,6 +196,8 @@ private fun DraftCard(
                     text = statusLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = statusFg,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -208,42 +235,53 @@ private fun DraftCard(
             )
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(
+            MobileGlassButton(
                 onClick = onEdit,
-                shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                variant = MobileGlassButtonVariant.Normal,
+                minHeight = 34.dp,
+                contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
             ) {
-                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.size(4.dp))
-                Text("编辑", style = MaterialTheme.typography.labelMedium)
+                Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("编辑", fontSize = 12.5.sp, maxLines = 1, softWrap = false)
             }
 
             if (draft.status != DraftStatus.UPLOADING) {
-                Button(
+                MobileGlassButton(
                     onClick = onRetry,
-                    shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    variant = MobileGlassButtonVariant.Primary,
+                    minHeight = 34.dp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
                 ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.size(4.dp))
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (draft.status == DraftStatus.LOCAL_DRAFT) "立即上传" else "重试上传",
-                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除草稿", tint = colors.red)
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(actionBg)
+                    .flymbyClickable(onClick = onDelete),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除草稿", tint = colors.red, modifier = Modifier.size(16.dp))
             }
         }
     }

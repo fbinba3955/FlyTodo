@@ -13,10 +13,10 @@ interface TodoViewTabMeta {
 }
 
 const TODO_VIEWS: TodoViewTabMeta[] = [
+  { key: 'all', label: '全部' },
   { key: 'today', label: '今日' },
   { key: 'upcoming', label: '即将到期' },
   { key: 'overdue', label: '已逾期' },
-  { key: 'all', label: '全部' },
   { key: 'completed', label: '已完成' }
 ]
 
@@ -71,13 +71,12 @@ export struct TodoTabView {
     this.addingQuick = true
     try {
       const targetBook = this.appState.todoBookFilterId || this.appState.activeBookId || undefined
-      const dueIso = this.appState.todoView === 'today' ? DateTimeUtil.todayAt(18, 0) : null
       await FlyTodoApiClient.getInstance().createTodo({
         book_id: targetBook,
         title: cleaned,
         description: '',
         priority: 'medium',
-        due_at: dueIso,
+        due_at: null,
         remind_at: null
       })
       this.quickTitle = ''

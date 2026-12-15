@@ -102,7 +102,7 @@
 
           <div v-else-if="filteredTodos.length === 0" class="empty-state">
             <div class="empty-state-title">
-              {{ activeView === 'today' ? '今天暂无待办事项' : '近期暂无到期事项' }}
+              {{ activeView === 'todos' ? '暂无待办事项' : (activeView === 'today' ? '今天暂无到期事项' : '近期暂无到期事项') }}
             </div>
             <div class="empty-state-desc">
               可以在上方直接输入新增文字待办，或按 Ctrl+V 粘贴截图由大模型自动提取待办
@@ -448,6 +448,10 @@ import type {
 } from '~/types/api'
 
 const VIEW_META: Record<ShellViewKey, { title: string; desc: string }> = {
+  todos: {
+    title: '全部待办',
+    desc: '汇总所有待办事项（默认无截止日期，支持按需设置截止时间并点击溯源原事件）',
+  },
   today: {
     title: '今日待办',
     desc: '聚焦今天需要推进与已到期的待办事项，随时点击溯源原事件图片',
@@ -481,13 +485,14 @@ const shellRef = ref<{ openComposer: (opts?: { bookId?: string | null; files?: F
 
 const parseInitialView = (): ShellViewKey => {
   const q = route.query.view
-  if (q === 'today' || q === 'upcoming' || q === 'all') return q
-  return 'today'
+  if (q === 'todos' || q === 'today' || q === 'upcoming' || q === 'all') return q
+  return 'todos'
 }
 
 const activeView = ref<ShellViewKey>(parseInitialView())
 
 const viewCounts = reactive<Partial<Record<ShellViewKey, number>>>({
+  todos: undefined,
   today: undefined,
   upcoming: undefined,
   all: undefined,
@@ -546,7 +551,7 @@ watch(
 watch(
   () => route.query.view,
   (nextView) => {
-    if (nextView === 'today' || nextView === 'upcoming' || nextView === 'all') {
+    if (nextView === 'todos' || nextView === 'today' || nextView === 'upcoming' || nextView === 'all') {
       if (activeView.value !== nextView) {
         activeView.value = nextView
         refreshActiveView()
@@ -692,11 +697,15 @@ const isOverdueOrToday = (iso: string): boolean => {
 }
 
 const loadCounts = async () => {
-  const [todayRes, upcomingRes, eventsRes] = await Promise.allSettled([
+  const [allTodosRes, todayRes, upcomingRes, eventsRes] = await Promise.allSettled([
+    apiFetch<TodoListResponse>('/api/v1/todos', { query: { view: 'all' }, skipAuthRedirect: true }),
     apiFetch<TodoListResponse>('/api/v1/todos', { query: { view: 'today' }, skipAuthRedirect: true }),
     apiFetch<TodoListResponse>('/api/v1/todos', { query: { view: 'upcoming' }, skipAuthRedirect: true }),
     apiFetch<EventListResponse>('/api/v1/events', { query: { page: 1, page_size: 1 }, skipAuthRedirect: true }),
   ])
+  if (allTodosRes.status === 'fulfilled') {
+    viewCounts.todos = allTodosRes.value.items.filter((t) => t.status !== 'done').length
+  }
   if (todayRes.status === 'fulfilled') {
     viewCounts.today = todayRes.value.items.filter((t) => t.status !== 'done').length
   }
@@ -712,8 +721,9 @@ const loadTodos = async () => {
   if (activeView.value === 'all') return
   loadingTodos.value = true
   try {
+    const apiView = activeView.value === 'todos' ? 'all' : activeView.value
     const res = await apiFetch<TodoListResponse>('/api/v1/todos', {
-      query: { view: activeView.value },
+      query: { view: apiView },
     })
     todos.value = res.items
     viewCounts[activeView.value] = res.items.filter((t) => t.status !== 'done').length
@@ -879,29 +889,21 @@ const handleQuickAddTodo = async () => {
 
   quickSubmitting.value = true
   try {
-    let dueAt: string | null = null
-    if (activeView.value === 'today') {
-      const now = new Date()
-      now.setHours(23, 59, 0, 0)
-      dueAt = now.toISOString()
-    } else if (activeView.value === 'upcoming') {
-      const tomorrow = new Date()
-      tomorrow.setDate(tomorrow.getDate() + 1)
-      tomorrow.setHours(18, 0, 0, 0)
-      dueAt = tomorrow.toISOString()
-    }
-
     await apiFetch<TodoItem>('/api/v1/todos', {
       method: 'POST',
       body: {
         book_id: quickTodo.bookId || defaultBook.value?.id || null,
         title,
         priority: quickTodo.priority,
-        due_at: dueAt,
+        due_at: null,
       },
     })
     quickTodo.title = ''
-    toast.success('待办已添加')
+    toast.success('待办已添加（无截止日期）')
+    if (activeView.value === 'today' || activeView.value === 'upcoming') {
+      activeView.value = 'todos'
+      router.replace({ query: { ...route.query, view: 'todos' } })
+    }
     await Promise.allSettled([refreshActiveView(), loadCounts(), refreshBooks()])
   } catch (err) {
     toast.error(err instanceof Error ? err.message : '新增待办失败')

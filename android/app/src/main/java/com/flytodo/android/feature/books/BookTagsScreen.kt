@@ -4,32 +4,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,13 +60,21 @@ import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.PresetColorPicker
 import com.flytodo.android.core.designsystem.PresetPaletteColors
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
+import com.flytodo.android.core.designsystem.flymby.MobileStandardTitleBar
+import com.flytodo.android.core.designsystem.flymby.flymbyClickable
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarBlurState
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarScrollFraction
 import com.flytodo.android.core.designsystem.parseHexColor
 import com.flytodo.android.core.model.TagItem
 import kotlinx.coroutines.launch
 
 /**
  * 事件簿标签管理独立入栈页面（路由：book_tags/{bookId}）：
- * 查看标签 event_count 与 AI 标识、选色新建、重命名/改色、删除。
+ * 全屏沉浸式 + Flymby 标准液态玻璃标题栏与玻璃按钮。
  */
 @Composable
 fun BookTagsScreen(
@@ -71,6 +84,14 @@ fun BookTagsScreen(
 ) {
     val colors = FlyTodoTheme.colors
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val listState = rememberLazyListState()
+    val titleBlurState = rememberMobileTitleBarBlurState()
+    val titleBlurFraction = rememberMobileTitleBarScrollFraction(listState)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = if (headerHeightPx > 0) with(density) { headerHeightPx.toDp() } else statusBarTop + 56.dp
     val snackbarHostState = remember { SnackbarHostState() }
 
     var bookName by remember { mutableStateOf("事件簿标签管理") }
@@ -99,50 +120,27 @@ fun BookTagsScreen(
 
     LaunchedEffect(bookId) { load() }
 
-    Scaffold(
-        containerColor = colors.bgCanvas,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Surface(color = colors.bgSurface, shadowElevation = 0.dp) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "返回",
-                            tint = colors.ink1,
-                        )
-                    }
-                    Text(
-                        text = bookName,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.ink1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${tags.size} 个",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.ink3,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
-                }
-            }
-        },
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
+        val actionBg = if (colors.isDark) Color(0xFF222733) else Color(0xFFF1F3F6)
+
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = FlyTodoDimens.pageHorizontal),
+                .mobileTitleBarBlurSource(titleBlurState),
+            contentPadding = PaddingValues(
+                start = FlyTodoDimens.pageHorizontal,
+                end = FlyTodoDimens.pageHorizontal,
+                top = headerHeightDp + 10.dp,
+                bottom = navBarBottom + 24.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Spacer(modifier = Modifier.height(6.dp))
                 FlyCard {
                     Text(
                         text = "新建标签（AI 分析该事件簿时将优先复用）",
@@ -160,11 +158,12 @@ fun BookTagsScreen(
                             onValueChange = { newTagName = it },
                             placeholder = { Text("输入标签名称（最多 32 字）") },
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f),
                         )
-                        Button(
+                        MobileGlassButton(
                             onClick = {
-                                if (newTagName.isBlank() || creating) return@Button
+                                if (newTagName.isBlank() || creating) return@MobileGlassButton
                                 scope.launch {
                                     creating = true
                                     container.repository.createBookTag(bookId, newTagName, newTagColor)
@@ -180,14 +179,13 @@ fun BookTagsScreen(
                                 }
                             },
                             enabled = newTagName.isNotBlank() && !creating,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.btnBg,
-                                contentColor = colors.btnInk,
-                            ),
-                            shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
+                            variant = MobileGlassButtonVariant.Primary,
+                            minHeight = 44.dp,
+                            contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("添加")
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text("添加", fontSize = 13.sp, maxLines = 1, softWrap = false)
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -261,19 +259,54 @@ fun BookTagsScreen(
                                     color = colors.ink3,
                                 )
                             }
-                            IconButton(onClick = { editingTag = tag }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "编辑标签", tint = colors.ink2)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(actionBg)
+                                    .flymbyClickable { editingTag = tag },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "编辑标签", tint = colors.ink2, modifier = Modifier.size(16.dp))
                             }
-                            IconButton(onClick = { deletingTag = tag }) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除标签", tint = colors.red)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(actionBg)
+                                    .flymbyClickable { deletingTag = tag },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除标签", tint = colors.red, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
                 }
             }
-
-            item { Spacer(modifier = Modifier.height(24.dp)) }
         }
+
+        MobileStandardTitleBar(
+            title = bookName,
+            onBack = onNavigateBack,
+            blurState = titleBlurState,
+            blurFraction = titleBlurFraction,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .onSizeChanged { headerHeightPx = it.height },
+        ) {
+            Text(
+                text = "${tags.size} 个",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.ink3,
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = navBarBottom + 12.dp),
+        )
     }
 
     editingTag?.let { target ->

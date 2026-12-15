@@ -1543,7 +1543,7 @@ function isTodoOverdue(todo: TodoItem): boolean {
   padding: 13px 16px;
   border-radius: 10px;
   background: var(--bg-subtle);
-  border-left: 3px solid var(--accent-blue);
+  border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   gap: 6px;

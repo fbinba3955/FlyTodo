@@ -81,6 +81,25 @@ class SessionItem(BaseModel):
     created_at: datetime
 
 
+class ApiTokenCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
+    expires_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class ApiTokenItem(BaseModel):
+    id: UUID
+    name: str
+    token_prefix: str
+    expires_at: datetime | None = None
+    last_used_at: datetime | None = None
+    is_expired: bool = False
+    created_at: datetime
+
+
+class ApiTokenCreateResponse(ApiTokenItem):
+    token: str
+
+
 # -------------------- 事件簿与标签 --------------------
 
 class TagItem(BaseModel):

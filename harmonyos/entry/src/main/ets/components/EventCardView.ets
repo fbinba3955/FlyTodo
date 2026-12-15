@@ -308,41 +308,25 @@ export struct EventCardView {
       }
 
       // Tiered Summary / Note Presentation:
-      // Has AI summary -> show concise ai_brief (1-2 sentences with left 2.5vp bar)
+      // Has AI summary -> show concise ai_brief (1-2 sentences)
       // No AI summary -> show user's note rendered via FlyMarkdownView
       if (this.hasAiBrief()) {
-        Row({ space: 10 }) {
-          Column()
-            .width(2.5)
-            .constraintSize({ minHeight: 20 })
-            .backgroundColor($r('app.color.summary_bar'))
-            .borderRadius(2)
-          Text(this.event.ai_brief.trim())
-            .fontSize(13.5)
-            .lineHeight(20)
-            .fontColor($r('app.color.color_text_secondary'))
-            .maxLines(3)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        }
-        .width('100%')
-        .padding({ top: 2, bottom: 2 })
+        Text(this.event.ai_brief.trim())
+          .fontSize(13.5)
+          .lineHeight(20)
+          .fontColor($r('app.color.color_text_secondary'))
+          .maxLines(3)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+          .padding({ top: 2, bottom: 2 })
       } else if (this.hasAiSummaryOnly()) {
-        Row({ space: 10 }) {
-          Column()
-            .width(2.5)
-            .constraintSize({ minHeight: 20 })
-            .backgroundColor($r('app.color.summary_bar'))
-            .borderRadius(2)
-          Text(this.event.ai_summary.trim().split('\n')[0])
-            .fontSize(13.5)
-            .lineHeight(20)
-            .fontColor($r('app.color.color_text_secondary'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
-        }
-        .width('100%')
+        Text(this.event.ai_summary.trim().split('\n')[0])
+          .fontSize(13.5)
+          .lineHeight(20)
+          .fontColor($r('app.color.color_text_secondary'))
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
       } else if (this.event.note && this.event.note.trim().length > 0) {
         FlyMarkdownView({
           content: this.event.note,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -44,8 +45,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -53,9 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -98,6 +95,9 @@ import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.PriorityDot
 import com.flytodo.android.core.designsystem.SkeletonEventCard
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
 import com.flytodo.android.core.designsystem.flymby.MobileTopBarActionButton
 import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurBackdrop
 import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
@@ -109,13 +109,33 @@ import com.flytodo.android.core.model.TodoItem
 import com.flytodo.android.core.model.TodoUpdateRequest
 import com.flytodo.android.core.model.TodoViewFilter
 import com.flytodo.android.core.util.DateTimeUtils
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
-import java.util.Calendar
+
+private object TodosTabSessionCache {
+    private var lastProfileId: String? = null
+    val booksByProfile = mutableMapOf<String, List<EventBookItem>>()
+    val loadedRequestKeys = mutableSetOf<String>()
+    val todosByRequestKey = mutableMapOf<String, List<TodoItem>>()
+    val overdueCountByBookKey = mutableMapOf<String, Int>()
+
+    fun ensureProfile(profileId: String?) {
+        if (profileId == null) return
+        if (lastProfileId != null && lastProfileId != profileId) {
+            booksByProfile.clear()
+            loadedRequestKeys.clear()
+            todosByRequestKey.clear()
+            overdueCountByBookKey.clear()
+        }
+        lastProfileId = profileId
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,54 +159,104 @@ fun TodosTabScreen(
 
     val activeProfile by container.repository.activeProfileState.collectAsState()
     val profileId = activeProfile?.profileId
+    TodosTabSessionCache.ensureProfile(profileId)
     val books by remember(profileId) {
-        if (profileId != null) container.repository.observeCachedBooks(profileId) else flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+        if (profileId != null) {
+            container.repository.observeCachedBooks(profileId).onEach { list ->
+                TodosTabSessionCache.booksByProfile[profileId] = list
+            }
+        } else {
+            flowOf(emptyList())
+        }
+    }.collectAsState(initial = profileId?.let { TodosTabSessionCache.booksByProfile[it] }.orEmpty())
 
     var selectedView by rememberSaveable { mutableStateOf(TodoViewFilter.ALL) }
     var filterBookId by rememberSaveable { mutableStateOf<String?>(null) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
 
+    val requestKey = if (profileId != null) {
+        "$profileId|${selectedView.apiValue}|${filterBookId.orEmpty()}|${searchQuery.trim()}"
+    } else {
+        null
+    }
+    val overdueKey = if (profileId != null) "$profileId|${filterBookId.orEmpty()}" else null
+
     var quickAddText by remember { mutableStateOf("") }
     var quickAdding by remember { mutableStateOf(false) }
 
-    var todos by remember { mutableStateOf<List<TodoItem>>(emptyList()) }
-    var overdueCount by remember { mutableStateOf(0) }
-    var loading by remember { mutableStateOf(true) }
+    var todos by remember {
+        mutableStateOf(requestKey?.let { TodosTabSessionCache.todosByRequestKey[it] }.orEmpty())
+    }
+    var overdueCount by remember {
+        mutableStateOf(overdueKey?.let { TodosTabSessionCache.overdueCountByBookKey[it] } ?: 0)
+    }
+    var loading by remember {
+        mutableStateOf(requestKey == null || requestKey !in TodosTabSessionCache.loadedRequestKeys)
+    }
     var refreshing by remember { mutableStateOf(false) }
+    var todosLoadJob by remember { mutableStateOf<Job?>(null) }
 
     var editingTodo by remember { mutableStateOf<TodoItem?>(null) }
     var showCreateSheet by remember { mutableStateOf(false) }
     var showBookFilterSheet by remember { mutableStateOf(false) }
 
     fun loadTodos(showPull: Boolean = false) {
-        scope.launch {
+        val targetRequestKey = requestKey
+        val targetOverdueKey = overdueKey
+        val targetView = selectedView
+        val targetBookId = filterBookId
+        val targetQuery = searchQuery
+        todosLoadJob?.cancel()
+        todosLoadJob = scope.launch {
             if (showPull) refreshing = true
             container.repository.fetchTodos(
-                view = selectedView.apiValue,
-                bookId = filterBookId,
-                query = searchQuery,
+                view = targetView.apiValue,
+                bookId = targetBookId,
+                query = targetQuery,
             ).onSuccess { resp ->
                 todos = resp.items
+                if (targetRequestKey != null) {
+                    TodosTabSessionCache.todosByRequestKey[targetRequestKey] = resp.items
+                    TodosTabSessionCache.loadedRequestKeys.add(targetRequestKey)
+                }
             }.onFailure { err ->
                 if (todos.isEmpty()) snackbarHostState.showSnackbar(err.message ?: "加载待办失败")
             }
             // 同步统计已逾期数量用于红点角标
-            container.repository.fetchTodos(view = TodoViewFilter.OVERDUE.apiValue, bookId = filterBookId)
-                .onSuccess { overdueCount = it.total }
+            container.repository.fetchTodos(view = TodoViewFilter.OVERDUE.apiValue, bookId = targetBookId)
+                .onSuccess {
+                    overdueCount = it.total
+                    if (targetOverdueKey != null) {
+                        TodosTabSessionCache.overdueCountByBookKey[targetOverdueKey] = it.total
+                    }
+                }
             loading = false
             refreshing = false
         }
     }
 
-    LaunchedEffect(profileId, selectedView, filterBookId, searchQuery) {
+    LaunchedEffect(requestKey) {
+        if (requestKey == null) return@LaunchedEffect
+        TodosTabSessionCache.todosByRequestKey[requestKey]?.let { todos = it }
+        overdueKey?.let { TodosTabSessionCache.overdueCountByBookKey[it] }?.let { overdueCount = it }
+        if (requestKey in TodosTabSessionCache.loadedRequestKeys) {
+            loading = false
+            return@LaunchedEffect
+        }
+        if (todos.isEmpty()) {
+            loading = true
+        }
         if (searchQuery.isNotBlank()) delay(220L)
         loadTodos()
     }
 
     LaunchedEffect(profileId) {
-        container.repository.todoChanges.collect { loadTodos() }
+        if (profileId == null) return@LaunchedEffect
+        container.repository.todoChanges.collect {
+            TodosTabSessionCache.loadedRequestKeys.clear()
+            loadTodos()
+        }
     }
 
     // 处理通知 DeepLink flytodo://todo/{todoId}
@@ -204,14 +274,11 @@ fun TodosTabScreen(
         if (cleaned.isEmpty() || quickAdding) return
         scope.launch {
             quickAdding = true
-            val defaultDue = if (selectedView == TodoViewFilter.TODAY) {
-                DateTimeUtils.toIsoUtc(DateTimeUtils.todayAt(18, 0))
-            } else null
             container.repository.createTodo(
                 TodoCreateRequest(
                     bookId = filterBookId ?: activeProfile?.defaultBookId,
                     title = cleaned,
-                    dueAt = defaultDue,
+                    dueAt = null,
                 )
             ).onSuccess {
                 quickAddText = ""
@@ -429,6 +496,7 @@ fun TodosTabScreen(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 items(TodoViewFilter.entries) { filter ->
                     val selected = selectedView == filter
@@ -792,6 +860,7 @@ fun TodoEditSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -857,32 +926,47 @@ fun TodoEditSheet(
 
             // 截止时间快捷芯片
             Text("截止时间", style = MaterialTheme.typography.labelMedium, color = colors.ink2)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MobileGlassButton(
+                    text = "今天 18:00",
                     onClick = {
                         val t = DateTimeUtils.todayAt(18, 0)
                         dueInstant = t
                         if (autoRemindWithDue) remindInstant = t.minusSeconds(15 * 60)
                     },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) { Text("今天 18:00", style = MaterialTheme.typography.labelMedium) }
-                OutlinedButton(
+                    variant = MobileGlassButtonVariant.Normal,
+                    fontSize = 12.sp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                    minHeight = 34.dp,
+                )
+                MobileGlassButton(
+                    text = "明天 09:00",
                     onClick = {
                         val t = DateTimeUtils.tomorrowAt(9, 0)
                         dueInstant = t
                         if (autoRemindWithDue) remindInstant = t.minusSeconds(15 * 60)
                     },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) { Text("明天 09:00", style = MaterialTheme.typography.labelMedium) }
-                OutlinedButton(
+                    variant = MobileGlassButtonVariant.Normal,
+                    fontSize = 12.sp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                    minHeight = 34.dp,
+                )
+                MobileGlassButton(
+                    text = "自定义",
                     onClick = {
                         openDateTimePicker(dueInstant) { picked ->
                             dueInstant = picked
                             if (autoRemindWithDue) remindInstant = picked.minusSeconds(15 * 60)
                         }
                     },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                ) { Text("自定义", style = MaterialTheme.typography.labelMedium) }
+                    variant = MobileGlassButtonVariant.Normal,
+                    fontSize = 12.sp,
+                    contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                    minHeight = 34.dp,
+                )
             }
 
             if (dueInstant != null) {
@@ -972,9 +1056,10 @@ fun TodoEditSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (todo != null) {
-                    OutlinedButton(
+                    MobileGlassButton(
                         onClick = {
                             scope.launch {
                                 container.repository.deleteTodo(todo.id, todo.eventId)
@@ -985,65 +1070,65 @@ fun TodoEditSheet(
                                     .onFailure { errorMsg = it.message }
                             }
                         },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.red),
-                        shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
+                        variant = MobileGlassButtonVariant.Danger,
+                        contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                        modifier = Modifier.height(46.dp),
                     ) {
                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("删除")
                     }
                 }
-                Button(
+                MobileGlassButton(
+                    text = if (saving) "保存中…" else "保存待办",
                     onClick = {
-                        if (saving || title.isBlank()) return@Button
-                        scope.launch {
-                            saving = true
-                            val dueIso = dueInstant?.let { DateTimeUtils.toIsoUtc(it) }
-                            val remindIso = if (autoRemindWithDue) remindInstant?.let { DateTimeUtils.toIsoUtc(it) } else null
-                            val res = if (todo == null) {
-                                container.repository.createTodo(
-                                    TodoCreateRequest(
-                                        bookId = selectedBookId,
-                                        title = title.trim(),
-                                        description = description.trim(),
-                                        priority = priority,
-                                        dueAt = dueIso,
-                                        remindAt = remindIso,
+                        if (!saving && title.isNotBlank()) {
+                            scope.launch {
+                                saving = true
+                                val dueIso = dueInstant?.let { DateTimeUtils.toIsoUtc(it) }
+                                val remindIso = if (autoRemindWithDue) remindInstant?.let { DateTimeUtils.toIsoUtc(it) } else null
+                                val res = if (todo == null) {
+                                    container.repository.createTodo(
+                                        TodoCreateRequest(
+                                            bookId = selectedBookId,
+                                            title = title.trim(),
+                                            description = description.trim(),
+                                            priority = priority,
+                                            dueAt = dueIso,
+                                            remindAt = remindIso,
+                                        )
                                     )
-                                )
-                            } else {
-                                container.repository.updateTodo(
-                                    todoId = todo.id,
-                                    request = TodoUpdateRequest(
-                                        title = title.trim(),
-                                        description = description.trim(),
-                                        priority = priority,
-                                        dueAt = dueIso,
-                                        remindAt = remindIso,
-                                        clearDueAt = dueIso == null && todo.dueAt != null,
-                                        clearRemindAt = remindIso == null && todo.remindAt != null,
-                                    ),
-                                )
+                                } else {
+                                    container.repository.updateTodo(
+                                        todoId = todo.id,
+                                        request = TodoUpdateRequest(
+                                            title = title.trim(),
+                                            description = description.trim(),
+                                            priority = priority,
+                                            dueAt = dueIso,
+                                            remindAt = remindIso,
+                                            clearDueAt = dueIso == null && todo.dueAt != null,
+                                            clearRemindAt = remindIso == null && todo.remindAt != null,
+                                        ),
+                                    )
+                                }
+                                saving = false
+                                res.onSuccess {
+                                    onSaved()
+                                    onDismiss()
+                                }.onFailure { errorMsg = it.message ?: "保存失败" }
                             }
-                            saving = false
-                            res.onSuccess {
-                                onSaved()
-                                onDismiss()
-                            }.onFailure { errorMsg = it.message ?: "保存失败" }
                         }
                     },
                     enabled = !saving && title.isNotBlank(),
+                    variant = MobileGlassButtonVariant.Primary,
                     modifier = Modifier
                         .weight(1f)
                         .height(46.dp),
-                    shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
-                ) {
-                    Text(if (saving) "保存中…" else "保存待办", fontWeight = FontWeight.SemiBold)
-                }
+                )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

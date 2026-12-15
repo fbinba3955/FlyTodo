@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,8 +56,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -99,6 +98,10 @@ import com.flytodo.android.core.designsystem.FlyMarkdownView
 import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.TagChip
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
+import com.flytodo.android.core.designsystem.flymby.MobileTopBarActionButton
 import com.flytodo.android.core.model.AttachmentType
 import com.flytodo.android.core.model.DraftAttachment
 import com.flytodo.android.core.model.DraftEvent
@@ -474,66 +477,84 @@ fun ComposerScreen(
 
     Scaffold(
         containerColor = colors.bgSurface,
+        contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column(modifier = Modifier.statusBarsPadding()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.bgSurface)
+                    .statusBarsPadding(),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .height(56.dp)
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = {
-                        if (hasContent) showDiscardDialog = true else onNavigateBack()
-                    }) {
-                        Text("取消", color = colors.ink2)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(FlyTodoDimens.radiusMd))
-                            .clickable { showBookSheet = true }
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
+                    MobileTopBarActionButton(
+                        onClick = {
+                            if (hasContent) showDiscardDialog = true else onNavigateBack()
+                        },
+                        circleSize = 38.dp,
+                        touchTargetSize = 40.dp,
                     ) {
-                        Text(
-                            text = activeBookName,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.ink1,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "选择事件簿",
-                            tint = colors.ink3,
-                            modifier = Modifier.size(18.dp),
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "取消",
+                            modifier = Modifier.size(20.dp),
                         )
                     }
 
-                    Button(
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            onClick = { showBookSheet = true },
+                            shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
+                            color = colors.bgSubtle,
+                            border = BorderStroke(1.dp, colors.line),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = activeBookName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.ink1,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "选择事件簿",
+                                    tint = colors.ink3,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    MobileGlassButton(
+                        text = when {
+                            entryType == "note" && saveMode == "ai" -> "AI 存笔记"
+                            entryType == "note" -> "保存笔记"
+                            saveMode == "ai" -> "AI 保存"
+                            else -> "原样保存"
+                        },
                         onClick = { saveAndExit(asLocalDraftOnly = false) },
                         enabled = hasContent && !submitting,
-                        shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.btnBg,
-                            contentColor = colors.btnInk,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = when {
-                                entryType == "note" && saveMode == "ai" -> "AI 存笔记"
-                                entryType == "note" -> "保存笔记"
-                                saveMode == "ai" -> "AI 保存"
-                                else -> "原样保存"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                        variant = MobileGlassButtonVariant.Primary,
+                        fontSize = 13.sp,
+                        contentPadding = MobileGlassButtonDefaults.CompactContentPadding,
+                        minHeight = 36.dp,
+                    )
                 }
                 HorizontalDivider(thickness = 1.dp, color = colors.line)
             }
@@ -623,35 +644,40 @@ fun ComposerScreen(
                     }
                 }
 
-                // 轻盈属性胶囊行（事件/笔记类型、保存模式、模型、标签）
+                // 轻盈属性胶囊行（统一 32dp 高度与垂直居中，彻底消除事件/笔记与右侧胶囊错位）
                 HorizontalDivider(thickness = 1.dp, color = colors.line)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     item {
                         Row(
                             modifier = Modifier
+                                .height(32.dp)
                                 .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
                                 .background(colors.bgSubtle)
                                 .border(1.dp, colors.line, RoundedCornerShape(FlyTodoDimens.radiusPill))
                                 .padding(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             listOf("event" to "事件", "note" to "笔记").forEach { (typeKey, label) ->
                                 val selected = entryType == typeKey
                                 Box(
                                     modifier = Modifier
+                                        .fillMaxHeight()
                                         .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
                                         .background(
                                             when {
                                                 selected && typeKey == "note" -> colors.amberSoft
                                                 selected -> colors.accentBlueSoft
-                                                else -> colors.bgSubtle
-                                            }
+                                                else -> Color.Transparent
+                                            },
                                         )
                                         .clickable { entryType = typeKey }
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        .padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = label,
@@ -662,6 +688,8 @@ fun ComposerScreen(
                                             selected -> colors.accentBlue
                                             else -> colors.ink3
                                         },
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -670,52 +698,62 @@ fun ComposerScreen(
 
                     item {
                         val isAi = saveMode == "ai"
-                        Surface(
-                            onClick = {
-                                if (!hasDefaultLlm && !isAi) {
-                                    scope.launch { snackbarHostState.showSnackbar("当前服务器尚未配置默认大模型，仅支持原样保存") }
-                                } else {
-                                    saveMode = if (isAi) "raw" else "ai"
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
+                                .background(if (isAi) colors.accentBlueSoft else colors.bgSubtle)
+                                .border(
+                                    1.dp,
+                                    if (isAi) colors.accentBlueBorder else colors.line,
+                                    RoundedCornerShape(FlyTodoDimens.radiusPill),
+                                )
+                                .clickable {
+                                    if (!hasDefaultLlm && !isAi) {
+                                        scope.launch { snackbarHostState.showSnackbar("当前服务器尚未配置默认大模型，仅支持原样保存") }
+                                    } else {
+                                        saveMode = if (isAi) "raw" else "ai"
+                                    }
                                 }
-                            },
-                            shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
-                            color = if (isAi) colors.accentBlueSoft else colors.bgSubtle,
-                            border = BorderStroke(1.dp, if (isAi) colors.accentBlueBorder else colors.line),
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (isAi) Icons.Rounded.AutoAwesome else Icons.Rounded.Description,
-                                    contentDescription = null,
-                                    tint = if (isAi) colors.accentBlue else colors.ink2,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = if (isAi) "AI 分析保存" else "原样保存",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isAi) colors.accentBlue else colors.ink2,
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isAi) Icons.Rounded.AutoAwesome else Icons.Rounded.Description,
+                                contentDescription = null,
+                                tint = if (isAi) colors.accentBlue else colors.ink2,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (isAi) "AI 分析保存" else "原样保存",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isAi) colors.accentBlue else colors.ink2,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
 
                     if (saveMode == "ai" && llmOptions.size > 1) {
                         item {
                             val currentModel = llmOptions.firstOrNull { it.id == selectedProviderId }?.name ?: "默认模型"
-                            Surface(
-                                onClick = { showModelSheet = true },
-                                shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
-                                color = colors.bgSubtle,
-                                border = BorderStroke(1.dp, colors.line),
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
+                                    .background(colors.bgSubtle)
+                                    .border(1.dp, colors.line, RoundedCornerShape(FlyTodoDimens.radiusPill))
+                                    .clickable { showModelSheet = true }
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = "模型：$currentModel",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = colors.ink2,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -723,29 +761,34 @@ fun ComposerScreen(
 
                     item {
                         val tagTotal = selectedTagIds.size + newTags.size
-                        Surface(
-                            onClick = { showTagSheet = true },
-                            shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
-                            color = if (tagTotal > 0) colors.accentBlueSoft else colors.bgSubtle,
-                            border = BorderStroke(1.dp, if (tagTotal > 0) colors.accentBlueBorder else colors.line),
+                        Row(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
+                                .background(if (tagTotal > 0) colors.accentBlueSoft else colors.bgSubtle)
+                                .border(
+                                    1.dp,
+                                    if (tagTotal > 0) colors.accentBlueBorder else colors.line,
+                                    RoundedCornerShape(FlyTodoDimens.radiusPill),
+                                )
+                                .clickable { showTagSheet = true }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tag,
-                                    contentDescription = null,
-                                    tint = if (tagTotal > 0) colors.accentBlue else colors.ink2,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = if (tagTotal > 0) "标签 ($tagTotal)" else "添加标签",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (tagTotal > 0) colors.accentBlue else colors.ink2,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Tag,
+                                contentDescription = null,
+                                tint = if (tagTotal > 0) colors.accentBlue else colors.ink2,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = if (tagTotal > 0) "标签 ($tagTotal)" else "添加标签",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (tagTotal > 0) colors.accentBlue else colors.ink2,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
@@ -1037,6 +1080,7 @@ fun ComposerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1075,6 +1119,7 @@ fun ComposerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -1116,6 +1161,7 @@ fun ComposerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1132,7 +1178,7 @@ fun ComposerScreen(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    Button(
+                    MobileGlassButton(
                         onClick = {
                             val cleaned = newTagInput.trim()
                             if (cleaned.isNotEmpty() && newTags.none { it.equals(cleaned, ignoreCase = true) }) {
@@ -1141,8 +1187,12 @@ fun ComposerScreen(
                             }
                         },
                         enabled = newTagInput.isNotBlank(),
+                        variant = MobileGlassButtonVariant.Primary,
+                        minWidth = 46.dp,
+                        minHeight = 44.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null)
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
 

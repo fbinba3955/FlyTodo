@@ -59,6 +59,8 @@ import com.flytodo.android.FlyTodoApplication
 import com.flytodo.android.MainActivity
 import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
+import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
 import com.flytodo.android.core.model.AttachmentType
 import com.flytodo.android.core.model.DraftAttachment
 import com.flytodo.android.core.model.DraftEvent
@@ -326,7 +328,8 @@ private fun ShareReceiveSheetContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            OutlinedButton(
+                            MobileGlassButton(
+                                text = "暂存草稿箱",
                                 onClick = {
                                     scope.launch {
                                         val now = System.currentTimeMillis()
@@ -355,16 +358,22 @@ private fun ShareReceiveSheetContent(
                                         onDone("已暂存到离线草稿箱")
                                     }
                                 },
-                                modifier = Modifier.weight(1f),
-                            ) { Text("暂存草稿箱") }
-                            Button(
+                                variant = MobileGlassButtonVariant.Normal,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                            )
+                            MobileGlassButton(
+                                text = "去登录",
                                 onClick = onOpenMainLogin,
-                                modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
-                            ) { Text("去登录") }
+                                variant = MobileGlassButtonVariant.Primary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp),
+                            )
                         }
                     } else {
-                        Button(
+                        MobileGlassButton(
                             onClick = {
                                 scope.launch {
                                     val now = System.currentTimeMillis()
@@ -394,11 +403,10 @@ private fun ShareReceiveSheetContent(
                                 }
                             },
                             enabled = note.isNotBlank() || attachments.isNotEmpty(),
+                            variant = MobileGlassButtonVariant.Primary,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp),
-                            shape = RoundedCornerShape(FlyTodoDimens.radiusMd),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.btnBg, contentColor = colors.btnInk),
                         ) {
                             Text(
                                 text = if (useAi) "AI 保存并后台上传" else "原样保存并后台上传",

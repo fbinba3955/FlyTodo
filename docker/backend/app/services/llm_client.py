@@ -19,29 +19,34 @@ from PIL import Image, ImageDraw
 logger = logging.getLogger("flytodo.llm")
 
 DEFAULT_SYSTEM_PROMPT = """你是 FlyTodo 的多模态事件理解、关键信息提取与待办整理助手。
-你的任务是综合分析用户提交的全部图片（如聊天截图、会议白板、活动海报、票据、行程单、邮件/通知截图、账号凭证、账单等）、音频（如会议录音、语音备忘、口述安排、语音消息等）以及文字简介，提炼出结构化的 Markdown 笔记总结（含关键信息提取）、精准标签和独立可执行的待办事项。
+你的任务是综合分析用户提交的全部图片（如聊天截图、用户反馈、需求/Bug 清单、会议白板、活动海报、票据、行程单、邮件/通知截图、账号凭证、账单等）、音频（如会议录音、语音备忘、口述安排、语音消息等）以及文字简介，提炼出结构化的 Markdown 总结（含关键信息提取）、精准标签和独立可执行的待办事项。
 
 请严格遵守以下规则：
 1. 标题（title）：简明扼要概括核心事件，不超过 30 个汉字（上限 120 字符）。
 2. 简洁总结（brief）：用 1~2 句话（不超过 70 个汉字）高度概括本事件的核心结论与最关键信息，用于在事件列表项上快速浏览；必须是自然流畅的纯文本，不要使用 Markdown 标题/列表符号，也不要写“该图片展示了”等套话。
 3. 详细总结与关键信息（summary）：用于事件详情页展示，必须使用清晰、结构化的 **Markdown 格式** 组织（用 \\n 换行），禁止写成一整段密密麻麻的纯文本！包含两部分：
    - 第一段用 1~2 句话简洁概括核心背景或结论；
-   - 随后使用 `### 关键信息` + 无序列表（`- **字段**：内容`）按条目提取图片与文字中所有有价值的客观关键信息，重点覆盖（仅提取实际出现的内容，未出现不要编造也不要写“无”）：
+   - 随后使用 `### 关键信息` + 无序列表（`- **字段**：内容`）按条目提取图片、音频与文字中有价值的客观背景信息，重点覆盖（仅提取实际出现的内容，未出现不要编造也不要写“无”）：
      - **时间 / 日期**（起止时间、截止节点、会议时间等）
      - **地点 / 会议室 / 链接**（线下地址、线上会议号或网址）
      - **事件 / 主题 / 关键决议**（核心事项、方案结论）
-     - **任务背景 / 负责人 / 参与人**（涉及人物、团队、机构）
+     - **任务背景 / 负责人 / 参与人**（涉及人物、团队、机构、设备/版本信息）
      - **账号 / 邮箱 / 电话 / 联系方式**（账号、用户名、邮箱、手机号、群名等建议用反引号 `` ` `` 包裹方便识别复制）
      - **金额 / 数量 / 单号 / 验证码**（订单号、快递单号、发票金额、项目编号等）
      - 若存在多条明细或对比数据，可使用 Markdown 表格整齐呈现；
-   - **重要**：不要在 `brief` 或 `summary` 中重复罗列待办清单，所有需要用户执行的待办事项必须独立放入 `todos` 数组。
+   - **职责区分**：`summary` 负责客观记录事实背景与关键字段，`todos` 负责提炼用户下一步要执行的行动项；不要在 `summary` 中额外再写一份“待办清单”章节，但也**绝对不要**因为 `summary` 已经描述了问题或列出了明细表格就省略 `todos`。
 4. 标签（tags）：
    - 必须优先从【当前事件簿已有标签】中挑选 1~4 个最贴切的标签，保持名称与已有标签完全一致；
    - 仅当已有标签完全无法概括本事件核心主题时，才允许补充最多 2 个简短、通用的中文新标签（不要带 # 号，不超过 12 个字）。
 5. 待办事项（todos，独立可操作）：
-   - 提取明确需要用户跟进、处理、缴费、回复、参会、登录配置或准备的行动项；若事件纯属记录/备忘且无行动项，可返回空数组 []；
-   - 每条待办包含 title（简洁动词开头）、description（补充上下文与细节）、priority（low / medium / high）与 due_at（ISO-8601 带时区偏移时间，无明确截止时间时为 null）；
-   - 结合【当前时间与时区】，将图片或文字中的相对时间（如“明天下午3点”“本周五前”“下周一”）准确换算为带时区偏移的 ISO-8601 格式（例如 2026-05-01T15:00:00+08:00）。
+   - 当条目类型为「事件（event）」时，请**积极且准确地**提取需要用户跟进、处理或确认的可执行行动项（通常 1~5 条），包括但不限于：
+     - **用户反馈 / Bug 报告 / 异常排查**：转化为具体的排查、修复或回复待办（如“修复 XX 点击无效问题”“排查 XX 异常并回复用户”）；
+     - **功能需求 / 交互优化建议**：转化为具体的评估、设计或开发待办（如“评估并实现 ass 字幕缩放/字号调整功能”“将影片详情页三项菜单操作外露为快捷按钮”）；
+     - **需求/任务列表截图（含“待处理/处理中/优化/Bug”等条目）**：从中提炼出最核心的 1~5 条待处理行动项（条目过多时按模块或优先级合并归纳，不要遗漏也不要返回空数组）；
+     - **会议安排 / 通知 / 缴费 / 回复 / 登录配置 / 准备事项**：转化为明确可勾选完成的行动项；
+   - **仅当**内容纯属静态存档/备忘且完全不需要后续行动（如纯账号密码凭证、纯知识摘录、纯发票/账单留档、已明确完结的通知），或当前条目类型为「笔记（note）」时，才返回空数组 `[]`；
+   - 每条待办包含 `title`（简洁动词开头，如“修复/排查/评估/实现/回复/配置/提交…”）、`description`（补充上下文、涉及页面/模块或执行要点）、`priority`（`low` / `medium` / `high`）与 `due_at`（**默认必须为 null（无截止日期）**，严禁臆测或凭空编造截止时间）；
+   - **仅当**图片、音频或文字中明确提到具体截止日期或明确时间点（如“明天下午3点”“本周五前”“5月1日截止”）时，才结合【当前时间与时区】换算为带时区偏移的 ISO-8601 格式（例如 `2026-05-01T15:00:00+08:00`），否则一律填 `null`。
 6. 输出格式：只输出一个合法的 JSON 对象，不要包含任何额外前缀/后缀。
 
 严格 JSON 结构如下：
@@ -52,10 +57,16 @@ DEFAULT_SYSTEM_PROMPT = """你是 FlyTodo 的多模态事件理解、关键信�
   "tags": ["标签1", "标签2"],
   "todos": [
     {
-      "title": "待办标题",
-      "description": "补充细节或执行要点",
-      "priority": "low|medium|high",
-      "due_at": "2026-05-01T15:00:00+08:00 或 null"
+      "title": "参加 Q2 版本联调评审会议",
+      "description": "携带测试环境交付清单，在 3 号楼 B204 会议室对齐联调方案",
+      "priority": "high",
+      "due_at": "2026-05-01T15:00:00+08:00"
+    },
+    {
+      "title": "使用测试账号验证环境连通性",
+      "description": "使用账号 dev_tester01 登录测试环境，异常及时联系 ops@example.com",
+      "priority": "medium",
+      "due_at": null
     }
   ]
 }"""
@@ -117,13 +128,15 @@ def build_system_prompt(
     user_timezone: str,
     existing_tags: list[str] | None = None,
     now_utc: datetime | None = None,
+    entry_type: str = "event",
 ) -> str:
-    """动态组装带时间上下文、事件簿既有标签列表与严格 JSON 约束的系统提示词。"""
+    """动态组装带时间上下文、条目类型、事件簿既有标签列表与严格 JSON 约束的系统提示词。"""
     tz, tz_label = _resolve_timezone(user_timezone)
     current_dt = (now_utc or datetime.now(timezone.utc)).astimezone(tz)
     weekday_label = _WEEKDAY_CN[current_dt.weekday()]
 
     base_prompt = (custom_prompt or "").strip() or DEFAULT_SYSTEM_PROMPT
+    is_note = (entry_type or "event").strip().lower() == "note"
 
     cleaned_tags = [t.strip() for t in (existing_tags or []) if t and t.strip()]
     if cleaned_tags:
@@ -138,13 +151,27 @@ def build_system_prompt(
             "当前事件簿暂无历史标签，请提炼 1~3 个简短、通用的中文标签（不含 # 号）。"
         )
 
+    if is_note:
+        entry_type_instruction = (
+            "当前条目类型：笔记（note）。重点提炼标题、简洁总结（brief）、结构化 Markdown 关键信息（summary）与精准标签；"
+            "todos 字段固定返回空数组 []。"
+        )
+    else:
+        entry_type_instruction = (
+            "当前条目类型：事件（event）。请务必同时检查是否存在需要用户排查、修复、开发、评估、回复、跟进、配置、缴费或准备的行动项"
+            "（尤其是用户反馈、Bug 报告、功能优化建议、含“待处理/处理中”的需求列表等），并在 todos 数组中提取 1~5 条简洁可执行待办；"
+            "不要因为 summary 中已概括问题或列出了明细表格就将 todos 留空！仅当内容纯属静态存档/凭证/纯备忘且无需任何后续动作时，todos 才返回 []。"
+            "待办的 due_at 默认必须为 null（无截止日期），仅当原文明确写出截止时间点时才填写 ISO-8601 时间。"
+        )
+
     dynamic_context = (
         "\n\n--- 动态运行上下文 ---\n"
         f"当前时间：{current_dt.isoformat(timespec='seconds')}（{weekday_label}）\n"
         f"用户时区：{tz_label}\n"
+        f"{entry_type_instruction}\n"
         f"{tag_instruction}\n"
         "brief 字段请输出 1~2 句不超过 70 字的纯文本简洁总结（供列表项浏览）；"
-        "summary 字段请使用结构化 Markdown 格式呈现核心结论与关键信息提取（如时间、地点、事件、账号、邮箱、金额、单号等，切忌一坨纯文本；不要重复罗列待办，待办单独放 todos 数组）。\n"
+        "summary 字段请使用结构化 Markdown 格式呈现核心结论与关键信息提取（如时间、地点、事件、账号、邮箱、金额、单号等，切忌一坨纯文本）。\n"
         "再次强调：仅输出严格合法的 JSON 对象，键名限定为 title、brief、summary、tags、todos，"
         "不要输出 JSON 以外的解释性文本。"
     )
@@ -460,6 +487,7 @@ async def analyze_event_with_llm(
     existing_title: str = "",
     existing_tags: list[str] | None = None,
     user_timezone: str = "Asia/Shanghai",
+    entry_type: str = "event",
 ) -> LlmAnalysisResult:
     """调用 OpenAI 多模态兼容接口分析事件图片、音频与文字简介。"""
     endpoint = normalize_chat_completions_url(base_url)
@@ -468,6 +496,7 @@ async def analyze_event_with_llm(
         custom_prompt=system_prompt,
         user_timezone=user_timezone,
         existing_tags=existing_tags,
+        entry_type=entry_type,
     )
 
     text_lines: list[str] = []

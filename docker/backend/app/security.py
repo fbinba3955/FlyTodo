@@ -26,9 +26,19 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
+API_TOKEN_PREFIX = "ftk_"
+
+
 def create_opaque_token() -> str:
     """生成仅返回给客户端一次的高熵会话令牌。"""
     return secrets.token_urlsafe(48)
+
+
+def create_api_token() -> tuple[str, str]:
+    """生成个人 API Token Key，返回 (完整明文 token, 脱敏展示前缀)。"""
+    raw = f"{API_TOKEN_PREFIX}{secrets.token_urlsafe(36)}"
+    prefix = f"{raw[:12]}..."
+    return raw, prefix
 
 
 def hash_token(token: str) -> str:

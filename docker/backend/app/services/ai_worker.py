@@ -453,6 +453,7 @@ class AiWorkerManager:
                     existing_title=event_row["title"] or "",
                     existing_tags=existing_tag_names,
                     user_timezone=event_row["creator_timezone"] or "Asia/Shanghai",
+                    entry_type=event_row.get("entry_type") or "event",
                 )
 
                 # 事务落库
@@ -631,7 +632,7 @@ class AiWorkerManager:
                         "book_id": str(current_book_id),
                         "ai_status": "completed",
                         "title": final_title,
-                        "todo_count": len(analysis.todos),
+                        "todo_count": 0 if is_note_entry else len(analysis.todos),
                         "tokens_used": analysis.tokens_used,
                         "duration_ms": analysis.duration_ms,
                     },

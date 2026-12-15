@@ -133,6 +133,17 @@ class FlyTodoRepository(
         return ServerUrlNormalizer.resolveMediaUrl(base, relativeOrAbsolute)
     }
 
+    fun resolveBookCoverUrl(book: EventBookItem?): String {
+        if (book == null) return ""
+        val base = currentBaseUrl().orEmpty()
+        return ServerUrlNormalizer.resolveBookCoverUrl(
+            baseUrl = base,
+            coverThumbUrl = book.coverThumbUrl,
+            coverUrl = book.coverUrl,
+            updatedAt = book.updatedAt,
+        )
+    }
+
     // -------------------- Server Probe & Profile Management --------------------
 
     suspend fun probeServer(rawInput: String, allowHttpFallback: Boolean = false): Result<ServerProbeResult> {

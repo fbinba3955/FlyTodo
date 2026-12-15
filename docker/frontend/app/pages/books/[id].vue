@@ -1730,8 +1730,7 @@ async function deleteBookTag(tag: TagItem) {
 }
 
 .note-md-box {
-  padding: 2px 0 2px 11px;
-  border-left: 2px solid var(--line-strong);
+  padding: 2px 0;
   display: flex;
   flex-direction: column;
   gap: 3px;

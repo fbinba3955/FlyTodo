@@ -1012,73 +1012,63 @@ export struct EventDetailNotePage {
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_brand_container'))
               } else if (this.aiBriefDraft || this.aiSummaryDraft || this.editingAi) {
-                Row({ space: 12 }) {
-                  Column()
-                    .width(3)
-                    .constraintSize({ minHeight: 40 })
-                    .backgroundColor($r('app.color.summary_bar'))
-                    .borderRadius(2)
+                Column({ space: 10 }) {
+                  Row() {
+                    Text('✨ AI 总结与关键信息')
+                      .fontSize(14)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.color_brand'))
+                      .layoutWeight(1)
+                    Text(this.editingAi ? '预览' : '编辑')
+                      .fontSize(13)
+                      .fontWeight(FontWeight.Medium)
+                      .fontColor($r('app.color.color_brand'))
+                      .onClick(() => {
+                        this.editingAi = !this.editingAi
+                      })
+                  }
+                  .width('100%')
 
-                  Column({ space: 10 }) {
-                    Row() {
-                      Text('✨ AI 总结与关键信息')
-                        .fontSize(14)
-                        .fontWeight(FontWeight.Bold)
-                        .fontColor($r('app.color.color_brand'))
-                        .layoutWeight(1)
-                      Text(this.editingAi ? '预览' : '编辑')
-                        .fontSize(13)
+                  if (this.editingAi) {
+                    TextInput({ placeholder: '一句话摘要（展示在事件列表）', text: this.aiBriefDraft })
+                      .height(40)
+                      .borderRadius(10)
+                      .backgroundColor($r('app.color.bg_subtle'))
+                      .fontSize(13.5)
+                      .fontColor($r('app.color.color_text_primary'))
+                      .onChange((v: string): void => {
+                        this.aiBriefDraft = v
+                        this.isDirty = true
+                      })
+                    TextArea({ placeholder: 'AI 结构化 Markdown 摘要…', text: this.aiSummaryDraft })
+                      .constraintSize({ minHeight: 120 })
+                      .borderRadius(10)
+                      .backgroundColor($r('app.color.bg_subtle'))
+                      .fontSize(14)
+                      .fontColor($r('app.color.color_text_primary'))
+                      .onChange((v: string): void => {
+                        this.aiSummaryDraft = v
+                        this.isDirty = true
+                      })
+                  } else {
+                    if (this.aiBriefDraft.trim().length > 0) {
+                      Text(this.aiBriefDraft.trim())
+                        .fontSize(14.5)
                         .fontWeight(FontWeight.Medium)
-                        .fontColor($r('app.color.color_brand'))
-                        .onClick(() => {
-                          this.editingAi = !this.editingAi
-                        })
+                        .lineHeight(22)
+                        .fontColor($r('app.color.color_text_primary'))
+                        .width('100%')
                     }
-                    .width('100%')
-
-                    if (this.editingAi) {
-                      TextInput({ placeholder: '一句话摘要（展示在事件列表）', text: this.aiBriefDraft })
-                        .height(40)
-                        .borderRadius(10)
-                        .backgroundColor($r('app.color.bg_subtle'))
-                        .fontSize(13.5)
-                        .fontColor($r('app.color.color_text_primary'))
-                        .onChange((v: string): void => {
-                          this.aiBriefDraft = v
-                          this.isDirty = true
-                        })
-                      TextArea({ placeholder: 'AI 结构化 Markdown 摘要…', text: this.aiSummaryDraft })
-                        .constraintSize({ minHeight: 120 })
-                        .borderRadius(10)
-                        .backgroundColor($r('app.color.bg_subtle'))
-                        .fontSize(14)
-                        .fontColor($r('app.color.color_text_primary'))
-                        .onChange((v: string): void => {
-                          this.aiSummaryDraft = v
-                          this.isDirty = true
-                        })
-                    } else {
-                      if (this.aiBriefDraft.trim().length > 0) {
-                        Text(this.aiBriefDraft.trim())
-                          .fontSize(14.5)
-                          .fontWeight(FontWeight.Medium)
-                          .lineHeight(22)
-                          .fontColor($r('app.color.color_text_primary'))
-                          .width('100%')
-                      }
-                      if (this.aiSummaryDraft.trim().length > 0) {
-                        FlyMarkdownView({ content: this.aiSummaryDraft })
-                      }
+                    if (this.aiSummaryDraft.trim().length > 0) {
+                      FlyMarkdownView({ content: this.aiSummaryDraft })
                     }
                   }
-                  .layoutWeight(1)
-                  .alignItems(HorizontalAlign.Start)
                 }
                 .width('100%')
                 .padding(16)
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_bg'))
-                .alignItems(VerticalAlign.Top)
+                .alignItems(HorizontalAlign.Start)
               }
 
               // Note Section (Markdown Edit / Preview)

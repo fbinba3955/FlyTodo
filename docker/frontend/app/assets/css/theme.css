@@ -653,21 +653,17 @@ img {
 .summary-text {
   font-size: 12.5px;
   color: var(--ink-2);
-  padding-left: 11px;
-  border-left: 2px solid var(--summary-bar);
   line-height: 1.65;
   white-space: pre-wrap;
 }
 
 .summary-text.muted {
-  border-left-color: var(--line-strong);
+  color: var(--ink-2);
 }
 
 .brief-text {
   font-size: 13px;
   color: var(--ink-2);
-  padding-left: 11px;
-  border-left: 2.5px solid var(--accent-blue);
   line-height: 1.6;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -680,19 +676,15 @@ img {
   border-radius: 10px;
   background: var(--bg-subtle);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent-blue);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .summary-card.muted {
-  border-left-color: var(--line-strong);
   background: transparent;
-  padding: 4px 0 4px 11px;
-  border-top: none;
-  border-right: none;
-  border-bottom: none;
+  padding: 4px 0;
+  border: none;
   border-radius: 0;
 }
 

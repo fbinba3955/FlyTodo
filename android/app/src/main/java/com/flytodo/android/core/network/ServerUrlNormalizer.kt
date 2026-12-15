@@ -128,8 +128,30 @@ object ServerUrlNormalizer {
     }
 
     /**
-     * 归一化媒体缓存 Key：剔除 exp/sig 查询参数，避免短期签名刷新导致磁盘缓存击穿。
-     * 输出格式：{profileId}:{kind}:{target_id}:{variant} 或去签名的路径。
+     * 解析事件簿封面/图标完整 URL：优先 coverThumbUrl、兜底 coverUrl，并附加 updatedAt 作为缓存版本参数，
+     * 避免服务端更换事件簿图标后命中旧缓存。
+     */
+    fun resolveBookCoverUrl(
+        baseUrl: String,
+        coverThumbUrl: String?,
+        coverUrl: String?,
+        updatedAt: String?,
+    ): String {
+        val raw = coverThumbUrl?.takeIf { it.isNotBlank() }
+            ?: coverUrl?.takeIf { it.isNotBlank() }
+            ?: return ""
+        val resolved = resolveMediaUrl(baseUrl, raw)
+        if (resolved.isBlank()) return ""
+        val ver = updatedAt?.trim().orEmpty()
+        if (ver.isBlank()) return resolved
+        val encodedVer = java.net.URLEncoder.encode(ver, "UTF-8")
+        val sep = if (resolved.contains('?')) '&' else '?'
+        return "$resolved${sep}v=$encodedVer"
+    }
+
+    /**
+     * 归一化媒体缓存 Key：剔除 exp/sig 查询参数，避免短期签名刷新导致磁盘缓存击穿；
+     * 对于可替换的事件簿封面/图标（kind == "book"），保留 v= 版本参数以便更新后即时生效。
      */
     fun normalizeMediaCacheKey(profileId: String, rawUrl: String): String {
         val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return "$profileId:$rawUrl"
@@ -137,7 +159,18 @@ object ServerUrlNormalizer {
         val match = Regex("/api/v1/images/([^/]+)/([^/]+)/([^/?#]+)").find(path)
         return if (match != null) {
             val (kind, targetId, variant) = match.destructured
-            "$profileId:$kind:$targetId:$variant"
+            val versionSuffix = if (kind == "book") {
+                uri.rawQuery
+                    ?.split('&')
+                    ?.firstOrNull { it.startsWith("v=") }
+                    ?.removePrefix("v=")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { ":$it" }
+                    .orEmpty()
+            } else {
+                ""
+            }
+            "$profileId:$kind:$targetId:$variant$versionSuffix"
         } else {
             "$profileId:${uri.scheme}://${uri.authority}$path"
         }

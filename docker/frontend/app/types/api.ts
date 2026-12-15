@@ -88,6 +88,25 @@ export interface SessionItem {
   created_at: string
 }
 
+export interface ApiTokenItem {
+  id: string
+  name: string
+  token_prefix: string
+  expires_at: string | null
+  last_used_at: string | null
+  is_expired: boolean
+  created_at: string
+}
+
+export interface ApiTokenCreateRequest {
+  name: string
+  expires_days?: number | null
+}
+
+export interface ApiTokenCreateResponse extends ApiTokenItem {
+  token: string
+}
+
 // -------------------- 事件簿与标签 --------------------
 
 export interface TagItem {

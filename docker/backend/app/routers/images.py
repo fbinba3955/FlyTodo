@@ -39,9 +39,10 @@ async def get_protected_image(
     exp: int | None = Query(default=None),
     sig: str | None = Query(default=None),
     authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     database: Database = Depends(get_db),
 ) -> FileResponse:
-    """提供事件原图/缩略图与事件簿封面的安全下载（支持短期签名或 Bearer Token 鉴权）。"""
+    """提供事件原图/缩略图与事件簿封面的安全下载（支持短期签名、Bearer Token 或 X-API-Key 鉴权）。"""
     if kind not in ("event", "book", "audio"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="不支持的媒体类别")
     if variant not in ("thumb", "original"):
@@ -62,7 +63,12 @@ async def get_protected_image(
 
     user = None
     if not signature_valid:
-        raw_token = extract_bearer_token(authorization) or request.query_params.get("token")
+        raw_token = (
+            extract_bearer_token(authorization)
+            or (x_api_key.strip() if x_api_key else None)
+            or request.query_params.get("token")
+            or request.query_params.get("api_key")
+        )
         if raw_token:
             user = await resolve_user_by_token(database, raw_token)
         if user is None:

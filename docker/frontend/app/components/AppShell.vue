@@ -164,14 +164,14 @@
         type="button"
         class="mb-item"
         :class="{ active: isMobileTodosTabActive }"
-        @click="handleSelectView('today')"
+        @click="handleSelectView('todos')"
       >
         <span class="mb-icon-wrap">
           <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="4" y="4" width="16" height="16" rx="4" />
             <path d="M9 12l2 2 4-4" />
           </svg>
-          <span v-if="getViewCount('today')" class="mb-badge">{{ getViewCount('today') }}</span>
+          <span v-if="getViewCount('todos')" class="mb-badge">{{ getViewCount('todos') }}</span>
         </span>
         <span>待办</span>
       </button>
@@ -232,9 +232,10 @@
 <script setup lang="ts">
 import type { EventBookItem, EventEntryType, EventItem } from '~/types/api'
 
-export type ShellViewKey = 'today' | 'upcoming' | 'all'
+export type ShellViewKey = 'todos' | 'today' | 'upcoming' | 'all'
 
 const GLOBAL_VIEWS: Array<{ key: ShellViewKey; label: string }> = [
+  { key: 'todos', label: '全部待办' },
   { key: 'today', label: '今日待办' },
   { key: 'upcoming', label: '即将到期' },
   { key: 'all', label: '全部事件' },

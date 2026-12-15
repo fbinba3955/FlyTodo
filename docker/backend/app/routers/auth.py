@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
-from app.database import Database, utc_now_iso
+from app.database import Database, dt_to_iso, utc_now_iso
 from app.deps import (
     CurrentUser,
     create_user_session,
@@ -17,9 +18,13 @@ from app.deps import (
     get_current_user,
     get_db,
     get_system_setting,
+    parse_dt,
     rate_limiter,
 )
 from app.schemas import (
+    ApiTokenCreateRequest,
+    ApiTokenCreateResponse,
+    ApiTokenItem,
     AuthTokenResponse,
     LoginRequest,
     RegisterRequest,
@@ -27,7 +32,7 @@ from app.schemas import (
     UpdateProfileRequest,
     UserProfile,
 )
-from app.security import hash_password, verify_password
+from app.security import create_api_token, hash_password, hash_token, verify_password
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -226,6 +231,8 @@ async def logout(
     user: CurrentUser = Depends(get_current_user),
     database: Database = Depends(get_db),
 ) -> dict[str, object]:
+    if user.auth_type == "api_token":
+        return {"ok": True, "message": "API Token 无需退出登录，如需停用请直接吊销"}
     async with database.acquire() as conn:
         await conn.execute(
             """
@@ -384,3 +391,128 @@ async def revoke_session(
             detail="会话不存在或已被撤销",
         )
     return {"ok": True, "message": "设备会话已撤销"}
+
+
+MAX_ACTIVE_API_TOKENS_PER_USER = 20
+
+
+def _row_to_api_token_item(row: dict[str, Any], now_dt: datetime) -> ApiTokenItem:
+    exp = parse_dt(row["expires_at"]) if row["expires_at"] is not None else None
+    is_expired = exp is not None and exp <= now_dt
+    return ApiTokenItem(
+        id=row["id"],
+        name=row["name"],
+        token_prefix=row["token_prefix"],
+        expires_at=row["expires_at"],
+        last_used_at=row["last_used_at"],
+        is_expired=is_expired,
+        created_at=row["created_at"],
+    )
+
+
+@router.get("/api-tokens", response_model=list[ApiTokenItem])
+async def list_api_tokens(
+    user: CurrentUser = Depends(get_current_user),
+    database: Database = Depends(get_db),
+) -> list[ApiTokenItem]:
+    async with database.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, name, token_prefix, expires_at, last_used_at, created_at
+            FROM user_api_tokens
+            WHERE user_id = ? AND revoked_at IS NULL
+            ORDER BY created_at DESC
+            """,
+            str(user.id),
+        )
+    now_dt = datetime.now(timezone.utc)
+    return [_row_to_api_token_item(row, now_dt) for row in rows]
+
+
+@router.post("/api-tokens", response_model=ApiTokenCreateResponse, status_code=status.HTTP_201_CREATED)
+async def create_user_api_token(
+    payload: ApiTokenCreateRequest,
+    user: CurrentUser = Depends(get_current_user),
+    database: Database = Depends(get_db),
+) -> ApiTokenCreateResponse:
+    cleaned_name = payload.name.strip()
+    if not cleaned_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Token 名称不能为空",
+        )
+
+    now_dt = datetime.now(timezone.utc)
+    now_iso = dt_to_iso(now_dt)
+    expires_at_dt = (now_dt + timedelta(days=payload.expires_days)) if payload.expires_days else None
+    expires_at_iso = dt_to_iso(expires_at_dt) if expires_at_dt else None
+
+    raw_token, token_prefix = create_api_token()
+    token_digest = hash_token(raw_token)
+    token_id = uuid4()
+
+    async with database.acquire() as conn:
+        active_count = await conn.fetchval(
+            "SELECT COUNT(*) FROM user_api_tokens WHERE user_id = ? AND revoked_at IS NULL",
+            str(user.id),
+        )
+        if int(active_count or 0) >= MAX_ACTIVE_API_TOKENS_PER_USER:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"单个账号最多保留 {MAX_ACTIVE_API_TOKENS_PER_USER} 个有效 API Token，请先吊销不再使用的密钥",
+            )
+
+        await conn.execute(
+            """
+            INSERT INTO user_api_tokens(
+                id, user_id, name, token_prefix, token_hash,
+                expires_at, last_used_at, revoked_at, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?)
+            """,
+            str(token_id),
+            str(user.id),
+            cleaned_name,
+            token_prefix,
+            token_digest,
+            expires_at_iso,
+            now_iso,
+        )
+
+    return ApiTokenCreateResponse(
+        id=token_id,
+        name=cleaned_name,
+        token_prefix=token_prefix,
+        expires_at=expires_at_dt,
+        last_used_at=None,
+        is_expired=False,
+        created_at=now_dt,
+        token=raw_token,
+    )
+
+
+@router.delete("/api-tokens/{token_id}")
+async def revoke_api_token(
+    token_id: UUID,
+    user: CurrentUser = Depends(get_current_user),
+    database: Database = Depends(get_db),
+) -> dict[str, object]:
+    async with database.acquire() as conn:
+        revoked_rows = await conn.execute(
+            """
+            UPDATE user_api_tokens
+            SET revoked_at = ?
+            WHERE id = ?
+              AND user_id = ?
+              AND revoked_at IS NULL
+            """,
+            utc_now_iso(),
+            str(token_id),
+            str(user.id),
+        )
+    if revoked_rows == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="API Token 不存在或已被吊销",
+        )
+    return {"ok": True, "message": "API Token 已吊销"}

@@ -1,6 +1,7 @@
 package com.flytodo.android.core.designsystem
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flytodo.android.core.model.ThemeMode
@@ -251,7 +253,11 @@ fun FlyTodoTheme(
         )
     }
 
-    CompositionLocalProvider(LocalFlyTodoColors provides flyColors) {
+    CompositionLocalProvider(
+        LocalFlyTodoColors provides flyColors,
+        // 对齐 Flymby Android 规范：避免紧凑型胶囊被 Material3 强行撑大到 48dp 导致行内错位
+        LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
+    ) {
         MaterialTheme(
             colorScheme = materialScheme,
             typography = FlyTodoTypography,

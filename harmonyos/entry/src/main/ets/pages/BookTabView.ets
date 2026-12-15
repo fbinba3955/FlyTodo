@@ -11,6 +11,7 @@ import { AppConstants } from '../model/AppConstants'
 import { FlyTodoApiClient } from '../network/FlyTodoApiClient'
 import { AppStateStore } from '../services/AppStateStore'
 import { HapticUtil } from '../utils/HapticUtil'
+import { MediaUrlHelper } from '../network/MediaUrlHelper'
 
 @ComponentV2
 export struct BookTabView {
@@ -192,16 +193,24 @@ export struct BookTabView {
         ForEach(this.appState.books, (book: EventBookItem) => {
           ListItem() {
             Row({ space: 12 }) {
-              Column() {
-                SymbolGlyph(book.is_default ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.book_pages_fill'))
-                  .fontSize(18)
-                  .fontColor(['#FFFFFF'])
+              if (book.cover_thumb_url || book.cover_url) {
+                Image(MediaUrlHelper.resolveDisplayUrl(book.cover_thumb_url || book.cover_url || ''))
+                  .width(40)
+                  .height(40)
+                  .borderRadius(12)
+                  .objectFit(ImageFit.Cover)
+              } else {
+                Column() {
+                  SymbolGlyph(book.is_default ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.book_pages_fill'))
+                    .fontSize(18)
+                    .fontColor(['#FFFFFF'])
+                }
+                .width(40)
+                .height(40)
+                .borderRadius(12)
+                .justifyContent(FlexAlign.Center)
+                .backgroundColor(book.cover_color || '#0A59F7')
               }
-              .width(40)
-              .height(40)
-              .borderRadius(12)
-              .justifyContent(FlexAlign.Center)
-              .backgroundColor(book.cover_color || '#0A59F7')
 
               Column({ space: 3 }) {
                 Row({ space: 6 }) {
@@ -426,8 +435,18 @@ export struct BookTabView {
         // Top Header Bar
         Row({ space: 8 }) {
           Row({ space: 6 }) {
-            Circle({ width: 10, height: 10 })
-              .fill(this.appState.getActiveBook()?.cover_color || '#0A59F7')
+            if (this.appState.getActiveBook()?.cover_thumb_url || this.appState.getActiveBook()?.cover_url) {
+              Image(MediaUrlHelper.resolveDisplayUrl(
+                this.appState.getActiveBook()?.cover_thumb_url || this.appState.getActiveBook()?.cover_url || ''
+              ))
+                .width(24)
+                .height(24)
+                .borderRadius(7)
+                .objectFit(ImageFit.Cover)
+            } else {
+              Circle({ width: 10, height: 10 })
+                .fill(this.appState.getActiveBook()?.cover_color || '#0A59F7')
+            }
             Text(this.appState.getActiveBook()?.name || '事件簿')
               .fontSize(20)
               .fontWeight(FontWeight.Bold)

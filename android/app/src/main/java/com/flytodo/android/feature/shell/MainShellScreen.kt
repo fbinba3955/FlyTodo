@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,9 +55,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -131,10 +135,22 @@ fun MainShellScreen(
     }.collectAsState(initial = emptyList())
     val pendingTodoCount = remember(cachedBooks) { cachedBooks.sumOf { it.pendingTodoCount } }
 
-    // 保留各 Tab 独立滚动位置
+    // 保留各 Tab 独立滚动位置与存活状态，切换 Tab 不销毁页面、不触发图片闪烁重刷
     val booksListState = rememberLazyListState()
     val notesListState = rememberLazyListState()
     val todosListState = rememberLazyListState()
+
+    val pagerState = rememberPagerState(
+        initialPage = currentTab,
+        pageCount = { 4 },
+    )
+    val mountedTabs = remember { mutableStateMapOf(currentTab to true) }
+    LaunchedEffect(currentTab) {
+        mountedTabs[currentTab] = true
+        if (pagerState.currentPage != currentTab) {
+            pagerState.scrollToPage(currentTab)
+        }
+    }
 
     val navigationBackdrop = rememberMobileNavigationBackdrop()
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -164,47 +180,58 @@ fun MainShellScreen(
                 .fillMaxSize()
                 .then(navigationBackdrop.captureModifier()),
         ) {
-            when (currentTab) {
-                0 -> BooksTabScreen(
-                    container = container,
-                    listState = booksListState,
-                    bottomContentPadding = bottomContentClearance,
-                    onOpenEventDetail = onOpenEventDetail,
-                    onOpenImageViewer = onOpenImageViewer,
-                    onOpenBookWall = onOpenBookWall,
-                    onOpenBookTags = onOpenBookTags,
-                    onQuickCreate = { bookId, entryType ->
-                        onOpenComposer(bookId, QuickCaptureAction.NOTE, entryType)
-                    },
-                )
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = false,
+                beyondViewportPageCount = 3,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                if (mountedTabs[page] != true) {
+                    Box(modifier = Modifier.fillMaxSize())
+                } else {
+                    when (page) {
+                        0 -> BooksTabScreen(
+                            container = container,
+                            listState = booksListState,
+                            bottomContentPadding = bottomContentClearance,
+                            onOpenEventDetail = onOpenEventDetail,
+                            onOpenImageViewer = onOpenImageViewer,
+                            onOpenBookWall = onOpenBookWall,
+                            onOpenBookTags = onOpenBookTags,
+                            onQuickCreate = { bookId, entryType ->
+                                onOpenComposer(bookId, QuickCaptureAction.NOTE, entryType)
+                            },
+                        )
 
-                1 -> NotesTabScreen(
-                    container = container,
-                    listState = notesListState,
-                    bottomContentPadding = bottomContentClearance,
-                    onOpenNoteDetail = onOpenEventDetail,
-                    onOpenImageViewer = onOpenImageViewer,
-                    onCreateNewNote = { bookId ->
-                        onOpenComposer(bookId, QuickCaptureAction.NOTE, "note")
-                    },
-                )
+                        1 -> NotesTabScreen(
+                            container = container,
+                            listState = notesListState,
+                            bottomContentPadding = bottomContentClearance,
+                            onOpenNoteDetail = onOpenEventDetail,
+                            onOpenImageViewer = onOpenImageViewer,
+                            onCreateNewNote = { bookId ->
+                                onOpenComposer(bookId, QuickCaptureAction.NOTE, "note")
+                            },
+                        )
 
-                2 -> TodosTabScreen(
-                    container = container,
-                    listState = todosListState,
-                    highlightTodoId = highlightTodoId,
-                    bottomContentPadding = bottomContentClearance,
-                    onOpenEventDetail = onOpenEventDetail,
-                )
+                        2 -> TodosTabScreen(
+                            container = container,
+                            listState = todosListState,
+                            highlightTodoId = highlightTodoId,
+                            bottomContentPadding = bottomContentClearance,
+                            onOpenEventDetail = onOpenEventDetail,
+                        )
 
-                3 -> MeTabScreen(
-                    container = container,
-                    pendingDraftCount = pendingDraftCount,
-                    bottomContentPadding = bottomContentClearance,
-                    onOpenDraftBox = onOpenDraftBox,
-                    onOpenSettings = onOpenSettings,
-                    onOpenServerConnect = onOpenServerConnect,
-                )
+                        3 -> MeTabScreen(
+                            container = container,
+                            pendingDraftCount = pendingDraftCount,
+                            bottomContentPadding = bottomContentClearance,
+                            onOpenDraftBox = onOpenDraftBox,
+                            onOpenSettings = onOpenSettings,
+                            onOpenServerConnect = onOpenServerConnect,
+                        )
+                    }
+                }
             }
         }
 

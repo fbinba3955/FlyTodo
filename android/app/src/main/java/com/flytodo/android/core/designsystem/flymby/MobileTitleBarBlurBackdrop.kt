@@ -1,7 +1,9 @@
 package com.flytodo.android.core.designsystem.flymby
 
 import android.os.Build
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -64,6 +66,32 @@ fun rememberMobileTitleBarScrollFraction(
             val offset = listState.firstVisibleItemScrollOffset
             if (index > 0) 1f else (offset.toFloat() / endPx).coerceIn(0f, 1f)
         }
+    }
+}
+
+@Composable
+fun rememberMobileTitleBarScrollFraction(
+    gridState: LazyGridState,
+    endOffset: Dp = MOBILE_TITLE_BAR_BLUR_END_OFFSET,
+): () -> Float {
+    val endPx = with(LocalDensity.current) { endOffset.toPx().coerceAtLeast(1f) }
+    return remember(gridState, endPx) {
+        {
+            val index = gridState.firstVisibleItemIndex
+            val offset = gridState.firstVisibleItemScrollOffset
+            if (index > 0) 1f else (offset.toFloat() / endPx).coerceIn(0f, 1f)
+        }
+    }
+}
+
+@Composable
+fun rememberMobileTitleBarScrollFraction(
+    scrollState: ScrollState,
+    endOffset: Dp = MOBILE_TITLE_BAR_BLUR_END_OFFSET,
+): () -> Float {
+    val endPx = with(LocalDensity.current) { endOffset.toPx().coerceAtLeast(1f) }
+    return remember(scrollState, endPx) {
+        { (scrollState.value.toFloat() / endPx).coerceIn(0f, 1f) }
     }
 }
 

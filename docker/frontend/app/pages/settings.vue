@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import type { SessionItem, UpdateProfileRequest, UserProfile } from '~/types/api'
+import type {
+  ApiTokenCreateRequest,
+  ApiTokenCreateResponse,
+  ApiTokenItem,
+  SessionItem,
+  UpdateProfileRequest,
+  UserProfile,
+} from '~/types/api'
 import { useApi } from '~/composables/useApi'
 import { useAuth } from '~/composables/useAuth'
 import { useTheme } from '~/composables/useTheme'
@@ -39,6 +46,44 @@ const sessions = ref<SessionItem[]>([])
 const loadingSessions = ref(false)
 const revokingId = ref<string | null>(null)
 const loggingOut = ref(false)
+
+const apiTokens = ref<ApiTokenItem[]>([])
+const loadingTokens = ref(false)
+const creatingToken = ref(false)
+const revokingTokenId = ref<string | null>(null)
+const newlyCreatedToken = ref<ApiTokenCreateResponse | null>(null)
+const showApiGuide = ref(false)
+const apiOrigin = ref('http://localhost:8080')
+const tokenForm = reactive({
+  name: '',
+  expires_days: '' as '' | '30' | '90' | '365',
+})
+
+const curlExampleText = computed(() => {
+  const key = newlyCreatedToken.value?.token || '<YOUR_TOKEN_KEY>'
+  const base = apiOrigin.value
+  return [
+    `# 1. 获取当前账号的所有事件簿`,
+    `curl -s "${base}/api/v1/books" \\`,
+    `  -H "Authorization: Bearer ${key}"`,
+    ``,
+    `# 2. 获取全部待办（也支持 X-API-Key 请求头）`,
+    `curl -s "${base}/api/v1/todos?view=all" \\`,
+    `  -H "X-API-Key: ${key}"`,
+    ``,
+    `# 3. 新增一条待办（默认无截止日期）`,
+    `curl -s -X POST "${base}/api/v1/todos" \\`,
+    `  -H "Authorization: Bearer ${key}" \\`,
+    `  -H "Content-Type: application/json" \\`,
+    `  -d '{"title":"整理周报","priority":"medium"}'`,
+    ``,
+    `# 4. 编辑事件或待办（PATCH /api/v1/events/{id} 或 /api/v1/todos/{id}）`,
+    `curl -s -X PATCH "${base}/api/v1/todos/<TODO_ID>" \\`,
+    `  -H "Authorization: Bearer ${key}" \\`,
+    `  -H "Content-Type: application/json" \\`,
+    `  -d '{"status":"done"}'`,
+  ].join('\n')
+})
 
 function getErrMsg(err: unknown, fallback: string): string {
   if (err && typeof err === 'object') {
@@ -96,6 +141,105 @@ async function loadSessions() {
   }
   finally {
     loadingSessions.value = false
+  }
+}
+
+async function loadApiTokens() {
+  loadingTokens.value = true
+  try {
+    apiTokens.value = await apiFetch<ApiTokenItem[]>('/api/v1/auth/api-tokens')
+  }
+  catch (err) {
+    toast.error(getErrMsg(err, '获取 API Token 列表失败'))
+  }
+  finally {
+    loadingTokens.value = false
+  }
+}
+
+async function copyText(text: string, successMessage: string) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+    }
+    else {
+      const textarea = document.createElement('textarea')
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+    }
+    toast.success(successMessage)
+  }
+  catch {
+    toast.error('复制失败，请手动选中复制')
+  }
+}
+
+async function createApiToken() {
+  const name = tokenForm.name.trim()
+  if (!name) {
+    toast.error('请填写 Token Key 名称')
+    return
+  }
+  creatingToken.value = true
+  try {
+    const payload: ApiTokenCreateRequest = {
+      name,
+      expires_days: tokenForm.expires_days ? Number(tokenForm.expires_days) : null,
+    }
+    const created = await apiFetch<ApiTokenCreateResponse>('/api/v1/auth/api-tokens', {
+      method: 'POST',
+      body: payload,
+    })
+    newlyCreatedToken.value = created
+    apiTokens.value = [
+      {
+        id: created.id,
+        name: created.name,
+        token_prefix: created.token_prefix,
+        expires_at: created.expires_at,
+        last_used_at: created.last_used_at,
+        is_expired: created.is_expired,
+        created_at: created.created_at,
+      },
+      ...apiTokens.value,
+    ]
+    tokenForm.name = ''
+    tokenForm.expires_days = ''
+    toast.success('API Token Key 已生成，请及时复制保存')
+  }
+  catch (err) {
+    toast.error(getErrMsg(err, '生成 API Token Key 失败'))
+  }
+  finally {
+    creatingToken.value = false
+  }
+}
+
+async function revokeApiToken(item: ApiTokenItem) {
+  if (!window.confirm(`确定要吊销「${item.name}」(${item.token_prefix}) 吗？吊销后使用该密钥的接口请求将立即失效。`)) {
+    return
+  }
+  revokingTokenId.value = item.id
+  try {
+    await apiFetch(`/api/v1/auth/api-tokens/${item.id}`, {
+      method: 'DELETE',
+    })
+    apiTokens.value = apiTokens.value.filter(t => t.id !== item.id)
+    if (newlyCreatedToken.value?.id === item.id) {
+      newlyCreatedToken.value = null
+    }
+    toast.success('API Token Key 已吊销')
+  }
+  catch (err) {
+    toast.error(getErrMsg(err, '吊销 API Token Key 失败'))
+  }
+  finally {
+    revokingTokenId.value = null
   }
 }
 
@@ -233,7 +377,10 @@ const themeOptions = [
 ]
 
 onMounted(async () => {
-  await Promise.all([ensureProfile(), loadSessions()])
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    apiOrigin.value = window.location.origin
+  }
+  await Promise.all([ensureProfile(), loadApiTokens(), loadSessions()])
 })
 </script>
 
@@ -243,7 +390,7 @@ onMounted(async () => {
       <header class="page-head">
         <div>
           <h1 class="page-title">个人设置</h1>
-          <p class="page-subtitle">管理外观主题、个人资料、账号安全与已登录设备</p>
+          <p class="page-subtitle">管理外观主题、个人资料、API Token Key 与已登录设备</p>
         </div>
         <button class="btn-secondary" :disabled="loggingOut" @click="handleLogout">
           {{ loggingOut ? '退出中...' : '退出当前登录' }}
@@ -416,7 +563,127 @@ onMounted(async () => {
         </section>
       </div>
 
-      <!-- 3. 已登录设备会话 -->
+      <!-- 3. 个人 API Token Key -->
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">API Token Key ({{ apiTokens.length }})</h2>
+            <p class="card-desc">
+              用于外部脚本、快捷指令或自动化工具通过 HTTP 接口获取和编辑当前账号的数据，支持 <span class="mono-val">Authorization: Bearer</span> 或 <span class="mono-val">X-API-Key</span> 请求头
+            </p>
+          </div>
+          <button class="btn-secondary" type="button" @click="showApiGuide = !showApiGuide">
+            {{ showApiGuide ? '收起调用示例' : '查看调用示例' }}
+          </button>
+        </div>
+
+        <form class="token-create-row" @submit.prevent="createApiToken">
+          <input
+            v-model="tokenForm.name"
+            class="input"
+            type="text"
+            maxlength="64"
+            placeholder="输入密钥名称（如：iOS 快捷指令、Python 脚本）"
+            required
+          >
+          <select v-model="tokenForm.expires_days" class="select token-expire-select" aria-label="有效期">
+            <option value="">永久有效</option>
+            <option value="30">30 天</option>
+            <option value="90">90 天</option>
+            <option value="365">365 天</option>
+          </select>
+          <button class="btn-primary" type="submit" :disabled="creatingToken">
+            {{ creatingToken ? '生成中...' : '+ 生成 Token Key' }}
+          </button>
+        </form>
+
+        <!-- 新建成功一次性明文展示区 -->
+        <div v-if="newlyCreatedToken" class="token-reveal-box">
+          <div class="token-reveal-head">
+            <span class="token-reveal-title">密钥「{{ newlyCreatedToken.name }}」已创建 — 请立即复制保存</span>
+            <span class="token-reveal-warn">出于安全考虑，完整明文仅展示这一次</span>
+          </div>
+          <div class="token-reveal-value-row">
+            <code class="token-reveal-code">{{ newlyCreatedToken.token }}</code>
+            <div class="token-reveal-actions">
+              <button
+                type="button"
+                class="btn-primary"
+                @click="copyText(newlyCreatedToken.token, '已复制完整 Token Key')"
+              >
+                复制 Key
+              </button>
+              <button
+                type="button"
+                class="btn-secondary"
+                @click="newlyCreatedToken = null"
+              >
+                我已保存
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 接口调用示例 -->
+        <div v-if="showApiGuide || newlyCreatedToken" class="api-guide-box">
+          <div class="api-guide-head">
+            <span class="api-guide-title">常用接口调用示例（所有接口与 Web 端保持一致，自动限定在当前账号权限内）</span>
+            <button
+              type="button"
+              class="btn-secondary"
+              @click="copyText(curlExampleText, '已复制 curl 调用示例')"
+            >
+              复制示例
+            </button>
+          </div>
+          <pre class="api-guide-pre"><code>{{ curlExampleText }}</code></pre>
+        </div>
+
+        <div v-if="loadingTokens && !apiTokens.length" class="empty-hint">
+          正在加载 API Token 列表...
+        </div>
+
+        <div v-else-if="!apiTokens.length" class="empty-hint">
+          尚未创建个人 API Token Key，可在上方输入名称一键生成
+        </div>
+
+        <div v-else class="session-list">
+          <div
+            v-for="item in apiTokens"
+            :key="item.id"
+            class="session-row"
+            :class="{ expired: item.is_expired }"
+          >
+            <div class="session-main">
+              <div class="session-top">
+                <span class="device-name">{{ item.name }}</span>
+                <code class="token-prefix-pill">{{ item.token_prefix }}</code>
+                <span v-if="item.is_expired" class="expired-pill">已过期</span>
+              </div>
+              <div class="session-meta">
+                <span>创建时间：{{ formatDateTime(item.created_at) }}</span>
+                <span>·</span>
+                <span>最近使用：{{ item.last_used_at ? formatDateTime(item.last_used_at) : '尚未使用' }}</span>
+                <span>·</span>
+                <span>到期时间：{{ item.expires_at ? formatDateTime(item.expires_at) : '永久有效' }}</span>
+              </div>
+            </div>
+
+            <div class="session-actions">
+              <button
+                class="btn-danger-text"
+                type="button"
+                :disabled="revokingTokenId === item.id"
+                @click="revokeApiToken(item)"
+              >
+                {{ revokingTokenId === item.id ? '吊销中...' : '吊销' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 已登录设备会话 -->
       <section class="card">
         <div class="card-head">
           <div>
@@ -709,6 +976,137 @@ onMounted(async () => {
   border-color: var(--accent-blue);
 }
 
+.session-row.expired {
+  opacity: 0.72;
+}
+
+.token-create-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 136px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.token-expire-select {
+  min-width: 120px;
+}
+
+.token-reveal-box {
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-blue) 8%, var(--bg-subtle));
+  border: 1px solid color-mix(in srgb, var(--accent-blue) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.token-reveal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.token-reveal-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+.token-reveal-warn {
+  font-size: 11.5px;
+  color: var(--accent-blue);
+  font-weight: 500;
+}
+
+.token-reveal-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.token-reveal-code {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line-strong);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  color: var(--ink-1);
+  word-break: break-all;
+  user-select: all;
+}
+
+.token-reveal-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.api-guide-box {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.api-guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.api-guide-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.api-guide-pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.token-prefix-pill {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+
+.expired-pill {
+  font-size: 11px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
+  font-weight: 500;
+}
+
 .session-main {
   min-width: 0;
   display: flex;
@@ -842,8 +1240,14 @@ onMounted(async () => {
 
   .theme-grid,
   .two-col,
-  .tz-row {
+  .tz-row,
+  .token-create-row {
     grid-template-columns: 1fr;
+  }
+
+  .card-head {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .session-row {
