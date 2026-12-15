@@ -139,7 +139,7 @@ fun FlyTodoApp(
                     !profile.isLoggedIn || token.isNullOrBlank() -> AppRoutes.AUTH
                     else -> {
                         container.sseClient.onForeground()
-                        AppRoutes.mainShell(tab = 2)
+                        AppRoutes.mainShell(tab = 0)
                     }
                 }
                 navController.navigate(nextRoute) {
@@ -180,7 +180,7 @@ fun FlyTodoApp(
                     }
                 },
                 onProceedToMain = {
-                    navController.navigate(AppRoutes.mainShell(tab = 2)) {
+                    navController.navigate(AppRoutes.mainShell(tab = 0)) {
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -193,7 +193,7 @@ fun FlyTodoApp(
             AuthScreen(
                 container = container,
                 onAuthSuccess = {
-                    navController.navigate(AppRoutes.mainShell(tab = 2)) {
+                    navController.navigate(AppRoutes.mainShell(tab = 0)) {
                         popUpTo(0) { inclusive = true }
                         launchSingleTop = true
                     }
@@ -208,11 +208,11 @@ fun FlyTodoApp(
         composable(
             route = AppRoutes.MAIN_SHELL_PATTERN,
             arguments = listOf(
-                navArgument("tab") { type = NavType.IntType; defaultValue = 2 },
+                navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
                 navArgument("highlightTodoId") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { backStackEntry ->
-            val initialTab = backStackEntry.arguments?.getInt("tab") ?: 2
+            val initialTab = backStackEntry.arguments?.getInt("tab") ?: 0
             val highlightTodoId = backStackEntry.arguments?.getString("highlightTodoId")?.takeIf { it.isNotBlank() }
 
             MainShellScreen(

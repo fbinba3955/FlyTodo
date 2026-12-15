@@ -62,10 +62,10 @@ val LightFlyTodoColors = FlyTodoColors(
     ink3 = Color(0xFF8C95A4),
     btnBg = Color(0xFF18181B),
     btnInk = Color(0xFFFFFFFF),
-    accentBlue = Color(0xFF2563EB),
-    accentBlueSoft = Color(0xFFEFF6FF),
-    accentBlueBorder = Color(0xFFBFDBFE),
-    summaryBar = Color(0xFFDBEAFE),
+    accentBlue = Color(0xFF0A59F7),
+    accentBlueSoft = Color(0x180A59F7),
+    accentBlueBorder = Color(0x400A59F7),
+    summaryBar = Color(0xFF0A59F7),
     green = Color(0xFF16A34A),
     greenSoft = Color(0xFFF0FDF4),
     amber = Color(0xFFD97706),
@@ -116,7 +116,7 @@ object FlyTodoDimens {
     val radiusSm = 6.dp
     val radiusMd = 8.dp
     val radiusLg = 12.dp
-    val radiusCard = 14.dp
+    val radiusCard = 20.dp
     val radiusFab = 16.dp
     val radiusSheet = 20.dp
     val radiusPill = 999.dp
@@ -196,7 +196,7 @@ fun parseHexColor(hex: String?, fallback: Color = Color(0xFF2563EB)): Color {
 
 @Composable
 fun FlyTodoTheme(
-    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeMode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit,
 ) {
     val isDark = when (themeMode) {

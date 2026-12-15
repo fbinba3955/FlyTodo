@@ -1,3 +1,29 @@
+import java.util.Properties
+
+// Gradle 属性（如 ~/.gradle/gradle.properties）优先，亦可配置在已忽略的 local.properties / signing.properties 中。
+val localSigningProperties = Properties().apply {
+    listOf("local.properties", "signing.properties").forEach { name ->
+        val file = rootProject.file(name)
+        if (file.isFile) file.inputStream().use { load(it) }
+    }
+}
+fun signingProperty(vararg names: String): String? {
+    for (name in names) {
+        val value = providers.gradleProperty(name).orNull ?: localSigningProperties.getProperty(name)
+        if (!value.isNullOrBlank()) return value
+    }
+    return null
+}
+
+val releaseStorePath = signingProperty("FLYTODO_RELEASE_STORE_FILE", "FLYMBY_RELEASE_STORE_FILE")
+    ?: "signing/shijianting.jks"
+val releaseStoreFile = rootProject.file(releaseStorePath)
+val releaseStorePassword = signingProperty("FLYTODO_RELEASE_STORE_PASSWORD", "FLYMBY_RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingProperty("FLYTODO_RELEASE_KEY_ALIAS", "FLYMBY_RELEASE_KEY_ALIAS") ?: "shijianting"
+val releaseKeyPassword = signingProperty("FLYTODO_RELEASE_KEY_PASSWORD", "FLYMBY_RELEASE_KEY_PASSWORD")
+    ?: releaseStorePassword
+val hasReleaseSigning = releaseStoreFile.isFile && !releaseStorePassword.isNullOrBlank()
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -23,6 +49,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -31,10 +68,16 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // 与 Release 共用正式证书与包名，测试安装 Debug 包时可直接覆盖安装保留数据
             versionNameSuffix = "-debug"
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

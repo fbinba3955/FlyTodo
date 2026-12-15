@@ -1,13 +1,16 @@
 package com.flytodo.android.feature.shell
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,37 +18,39 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -57,14 +62,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flytodo.android.AppContainer
-import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
+import com.flytodo.android.core.designsystem.flymby.MobileLiquidGlassDefaults
+import com.flytodo.android.core.designsystem.flymby.MobileNavigationGlassCapsule
+import com.flytodo.android.core.designsystem.flymby.flymbyClickable
+import com.flytodo.android.core.designsystem.flymby.mobileLiquidGlassSurface
+import com.flytodo.android.core.designsystem.flymby.mobileNavigationSelection
+import com.flytodo.android.core.designsystem.flymby.rememberMobileNavigationBackdrop
 import com.flytodo.android.core.model.QuickCaptureAction
 import com.flytodo.android.feature.books.BooksTabScreen
 import com.flytodo.android.feature.notes.NotesTabScreen
@@ -72,15 +93,20 @@ import com.flytodo.android.feature.settings.MeTabScreen
 import com.flytodo.android.feature.todos.TodosTabScreen
 import kotlinx.coroutines.flow.flowOf
 
+private val FLOATING_NAV_HEIGHT = 60.dp
+private val FLOATING_NAV_MARGIN_BOTTOM = 10.dp
+
 /**
- * 对称 4-Tab 主壳（事件簿 / 笔记 / 待办 / 我的）+ 右下角 56dp 圆角方 FAB + 向上展开三项快记 Speed-Dial：
- * - 严格保留每个 Tab 的独立 LazyListState 滚动状态（切 Tab / 二级页入栈返回均不丢失）；
- * - 「我的」Tab（index = 3）隐藏 FAB；在「笔记」Tab（index = 1）点击快记默认携带 entryType="note"。
+ * 复用 Flymby Android 悬浮液态玻璃底栏架构 + 同行独立圆形「+」快记按钮：
+ * - 正文全屏沉浸式延伸至状态栏与底部手势区，彻底消除双重 Insets 空隙；
+ * - 底部左侧为 4-Tab 实时模糊液态玻璃胶囊（事件簿 / 笔记 / 待办 / 我的），右侧同行独立 60dp 液态玻璃圆形「+」；
+ * - 点击「+」平滑旋转为「×」并向上展开 3 项快记（新建完整事件 / 拍照或上传多图 / 录制一段音频）；
+ * - 「我的」Tab（index = 3）收起「+」按钮，4-Tab 胶囊自然居中。
  */
 @Composable
 fun MainShellScreen(
     container: AppContainer,
-    initialTab: Int = 2, // 默认进入「待办」Tab
+    initialTab: Int = 0,
     highlightTodoId: String? = null,
     onOpenComposer: (bookId: String?, action: QuickCaptureAction, entryType: String) -> Unit,
     onOpenEventDetail: (eventId: String) -> Unit,
@@ -100,186 +126,106 @@ fun MainShellScreen(
     val pendingDraftCount by remember(profileId) {
         if (profileId != null) container.repository.observePendingDraftCount(profileId) else flowOf(0)
     }.collectAsState(initial = 0)
+    val cachedBooks by remember(profileId) {
+        if (profileId != null) container.repository.observeCachedBooks(profileId) else flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val pendingTodoCount = remember(cachedBooks) { cachedBooks.sumOf { it.pendingTodoCount } }
 
-    // 保留 3 个长列表 Tab 的独立滚动位置
+    // 保留各 Tab 独立滚动位置
     val booksListState = rememberLazyListState()
     val notesListState = rememberLazyListState()
     val todosListState = rememberLazyListState()
 
+    val navigationBackdrop = rememberMobileNavigationBackdrop()
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val floatingBottomOffset = navBarBottomInset + FLOATING_NAV_MARGIN_BOTTOM
+    // 列表底部留白：让末条卡片可完整滚到悬浮底栏上方，同时保持卡片能自然滑入底栏背后触发实时模糊
+    val bottomContentClearance = floatingBottomOffset + FLOATING_NAV_HEIGHT + 18.dp
+
     val fabRotation by animateFloatAsState(
         targetValue = if (speedDialExpanded) 45f else 0f,
-        animationSpec = tween(220),
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "fab_rotation",
     )
 
     val activeBookId = activeProfile?.lastActiveBookId ?: activeProfile?.defaultBookId
     val isNoteTab = currentTab == 1
     val defaultFabEntryType = if (isNoteTab) "note" else "event"
+    val showQuickAdd = currentTab != 3
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = colors.bgCanvas,
-            bottomBar = {
-                Column(modifier = Modifier.background(colors.bgSurface)) {
-                    HorizontalDivider(thickness = 1.dp, color = colors.line)
-                    NavigationBar(
-                        containerColor = colors.bgSurface,
-                        tonalElevation = 0.dp,
-                        modifier = Modifier.navigationBarsPadding(),
-                    ) {
-                        NavigationBarItem(
-                            selected = currentTab == 0,
-                            onClick = {
-                                speedDialExpanded = false
-                                currentTab = 0
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentTab == 0) Icons.Rounded.Book else Icons.Outlined.Book,
-                                    contentDescription = "事件簿",
-                                )
-                            },
-                            label = { Text("事件簿", style = MaterialTheme.typography.labelMedium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = colors.accentBlue,
-                                selectedTextColor = colors.accentBlue,
-                                indicatorColor = colors.accentBlueSoft,
-                                unselectedIconColor = colors.ink3,
-                                unselectedTextColor = colors.ink3,
-                            ),
-                        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
+        // 正文层：挂接 Flymby 实时模糊采样源，不含底栏自身，避免递归采样
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(navigationBackdrop.captureModifier()),
+        ) {
+            when (currentTab) {
+                0 -> BooksTabScreen(
+                    container = container,
+                    listState = booksListState,
+                    bottomContentPadding = bottomContentClearance,
+                    onOpenEventDetail = onOpenEventDetail,
+                    onOpenImageViewer = onOpenImageViewer,
+                    onOpenBookWall = onOpenBookWall,
+                    onOpenBookTags = onOpenBookTags,
+                    onQuickCreate = { bookId, entryType ->
+                        onOpenComposer(bookId, QuickCaptureAction.NOTE, entryType)
+                    },
+                )
 
-                        NavigationBarItem(
-                            selected = currentTab == 1,
-                            onClick = {
-                                speedDialExpanded = false
-                                currentTab = 1
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentTab == 1) Icons.Rounded.Description else Icons.Outlined.Description,
-                                    contentDescription = "笔记",
-                                )
-                            },
-                            label = { Text("笔记", style = MaterialTheme.typography.labelMedium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = colors.accentBlue,
-                                selectedTextColor = colors.accentBlue,
-                                indicatorColor = colors.accentBlueSoft,
-                                unselectedIconColor = colors.ink3,
-                                unselectedTextColor = colors.ink3,
-                            ),
-                        )
+                1 -> NotesTabScreen(
+                    container = container,
+                    listState = notesListState,
+                    bottomContentPadding = bottomContentClearance,
+                    onOpenNoteDetail = onOpenEventDetail,
+                    onOpenImageViewer = onOpenImageViewer,
+                    onCreateNewNote = { bookId ->
+                        onOpenComposer(bookId, QuickCaptureAction.NOTE, "note")
+                    },
+                )
 
-                        NavigationBarItem(
-                            selected = currentTab == 2,
-                            onClick = {
-                                speedDialExpanded = false
-                                currentTab = 2
-                            },
-                            icon = {
-                                Icon(
-                                    imageVector = if (currentTab == 2) Icons.Rounded.CheckCircle else Icons.Outlined.CheckCircle,
-                                    contentDescription = "待办",
-                                )
-                            },
-                            label = { Text("待办", style = MaterialTheme.typography.labelMedium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = colors.accentBlue,
-                                selectedTextColor = colors.accentBlue,
-                                indicatorColor = colors.accentBlueSoft,
-                                unselectedIconColor = colors.ink3,
-                                unselectedTextColor = colors.ink3,
-                            ),
-                        )
+                2 -> TodosTabScreen(
+                    container = container,
+                    listState = todosListState,
+                    highlightTodoId = highlightTodoId,
+                    bottomContentPadding = bottomContentClearance,
+                    onOpenEventDetail = onOpenEventDetail,
+                )
 
-                        NavigationBarItem(
-                            selected = currentTab == 3,
-                            onClick = {
-                                speedDialExpanded = false
-                                currentTab = 3
-                            },
-                            icon = {
-                                BadgedBox(
-                                    badge = {
-                                        if (pendingDraftCount > 0) {
-                                            Badge(containerColor = colors.red) {
-                                                Text(
-                                                    text = pendingDraftCount.coerceAtMost(99).toString(),
-                                                    color = Color.White,
-                                                )
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = if (currentTab == 3) Icons.Rounded.Person else Icons.Outlined.Person,
-                                        contentDescription = "我的",
-                                    )
-                                }
-                            },
-                            label = { Text("我的", style = MaterialTheme.typography.labelMedium) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = colors.accentBlue,
-                                selectedTextColor = colors.accentBlue,
-                                indicatorColor = colors.accentBlueSoft,
-                                unselectedIconColor = colors.ink3,
-                                unselectedTextColor = colors.ink3,
-                            ),
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                when (currentTab) {
-                    0 -> BooksTabScreen(
-                        container = container,
-                        listState = booksListState,
-                        onOpenEventDetail = onOpenEventDetail,
-                        onOpenImageViewer = onOpenImageViewer,
-                        onOpenBookWall = onOpenBookWall,
-                        onOpenBookTags = onOpenBookTags,
-                        onQuickCreate = { bookId, entryType ->
-                            onOpenComposer(bookId, QuickCaptureAction.NOTE, entryType)
-                        },
-                    )
-
-                    1 -> NotesTabScreen(
-                        container = container,
-                        listState = notesListState,
-                        onOpenNoteDetail = onOpenEventDetail,
-                        onOpenImageViewer = onOpenImageViewer,
-                        onCreateNewNote = { bookId ->
-                            onOpenComposer(bookId, QuickCaptureAction.NOTE, "note")
-                        },
-                    )
-
-                    2 -> TodosTabScreen(
-                        container = container,
-                        listState = todosListState,
-                        highlightTodoId = highlightTodoId,
-                        onOpenEventDetail = onOpenEventDetail,
-                    )
-
-                    3 -> MeTabScreen(
-                        container = container,
-                        pendingDraftCount = pendingDraftCount,
-                        onOpenDraftBox = onOpenDraftBox,
-                        onOpenSettings = onOpenSettings,
-                        onOpenServerConnect = onOpenServerConnect,
-                    )
-                }
+                3 -> MeTabScreen(
+                    container = container,
+                    pendingDraftCount = pendingDraftCount,
+                    bottomContentPadding = bottomContentClearance,
+                    onOpenDraftBox = onOpenDraftBox,
+                    onOpenSettings = onOpenSettings,
+                    onOpenServerConnect = onOpenServerConnect,
+                )
             }
         }
 
-        // 轻遮罩（Speed-Dial 展开时）
+        // 复用 Flymby 全宽底部柔和渐隐遮罩，让滚动卡片与手势区平滑融合
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(floatingBottomOffset + FLOATING_NAV_HEIGHT + 16.dp)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.55f to colors.bgCanvas.copy(alpha = 0.65f),
+                        1.0f to colors.bgCanvas.copy(alpha = 0.92f),
+                    ),
+                ),
+        )
+
+        // Speed-Dial 展开时的轻遮罩（点空白关闭）
         AnimatedVisibility(
-            visible = speedDialExpanded && currentTab != 3,
+            visible = speedDialExpanded && showQuickAdd,
             enter = fadeIn(tween(180)),
             exit = fadeOut(tween(160)),
         ) {
@@ -295,76 +241,151 @@ fun MainShellScreen(
             )
         }
 
-        // 右下角独立 56dp 圆角方 FAB + 3 项快记 Speed-Dial（在「我的」Tab 自动隐去）
-        if (currentTab != 3) {
+        // Speed-Dial 向上展开三项快记（锚定在同行右侧「+」正上方）
+        AnimatedVisibility(
+            visible = speedDialExpanded && showQuickAdd,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = floatingBottomOffset + FLOATING_NAV_HEIGHT + 14.dp),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 3 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 },
+        ) {
             Column(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 96.dp),
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AnimatedVisibility(
-                    visible = speedDialExpanded,
-                    enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 3 },
-                    exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 },
+                SpeedDialGlassActionItem(
+                    label = if (isNoteTab) "录音记录笔记" else "录制一段音频",
+                    subtitle = "现场 M4A 语音快记",
+                    icon = Icons.Rounded.Mic,
+                    iconTint = colors.red,
+                    onClick = {
+                        speedDialExpanded = false
+                        onOpenComposer(activeBookId, QuickCaptureAction.AUDIO, defaultFabEntryType)
+                    },
+                )
+                SpeedDialGlassActionItem(
+                    label = if (isNoteTab) "拍照 / 传图记笔记" else "拍照 / 上传图片",
+                    subtitle = "最多支持 9 张多图",
+                    icon = Icons.Rounded.CameraAlt,
+                    iconTint = colors.accentBlue,
+                    onClick = {
+                        speedDialExpanded = false
+                        onOpenComposer(activeBookId, QuickCaptureAction.CAMERA, defaultFabEntryType)
+                    },
+                )
+                SpeedDialGlassActionItem(
+                    label = if (isNoteTab) "新建完整笔记" else "新建完整事件",
+                    subtitle = "Markdown 正文 + 图文语音",
+                    icon = Icons.Rounded.Edit,
+                    iconTint = colors.green,
+                    onClick = {
+                        speedDialExpanded = false
+                        onOpenComposer(activeBookId, QuickCaptureAction.NOTE, defaultFabEntryType)
+                    },
+                )
+            }
+        }
+
+        // 悬浮液态玻璃底栏行：左侧 4-Tab 玻璃胶囊 + 右侧同行独立 60dp 圆形玻璃「+」
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = floatingBottomOffset),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MobileNavigationGlassCapsule(
+                backdrop = navigationBackdrop,
+                modifier = if (showQuickAdd) {
+                    Modifier
+                        .weight(1f)
+                        .height(FLOATING_NAV_HEIGHT)
+                } else {
+                    Modifier
+                        .widthIn(max = 310.dp)
+                        .fillMaxWidth()
+                        .height(FLOATING_NAV_HEIGHT)
+                },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 5.dp, vertical = 4.dp)
+                        .selectableGroup(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    FloatingGlassTabItem(
+                        label = "事件簿",
+                        icon = if (currentTab == 0) Icons.AutoMirrored.Rounded.Article else Icons.AutoMirrored.Outlined.Article,
+                        selected = currentTab == 0,
+                        badgeCount = 0,
+                        onClick = {
+                            speedDialExpanded = false
+                            currentTab = 0
+                        },
+                    )
+                    FloatingGlassTabItem(
+                        label = "笔记",
+                        icon = if (currentTab == 1) Icons.Rounded.Description else Icons.Outlined.Description,
+                        selected = currentTab == 1,
+                        badgeCount = 0,
+                        onClick = {
+                            speedDialExpanded = false
+                            currentTab = 1
+                        },
+                    )
+                    FloatingGlassTabItem(
+                        label = "待办",
+                        icon = if (currentTab == 2) Icons.Rounded.CheckBox else Icons.Outlined.CheckBox,
+                        selected = currentTab == 2,
+                        badgeCount = pendingTodoCount,
+                        onClick = {
+                            speedDialExpanded = false
+                            currentTab = 2
+                        },
+                    )
+                    FloatingGlassTabItem(
+                        label = "我的",
+                        icon = if (currentTab == 3) Icons.Rounded.Person else Icons.Outlined.Person,
+                        selected = currentTab == 3,
+                        badgeCount = pendingDraftCount,
+                        onClick = {
+                            speedDialExpanded = false
+                            currentTab = 3
+                        },
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showQuickAdd,
+                enter = fadeIn(tween(180)) + expandHorizontally(tween(200)),
+                exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    MobileNavigationGlassCapsule(
+                        backdrop = navigationBackdrop,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .size(FLOATING_NAV_HEIGHT)
+                            .flymbyClickable(
+                                role = Role.Button,
+                                onClickLabel = if (speedDialExpanded) "关闭快记菜单" else "展开快记菜单",
+                                onClick = { speedDialExpanded = !speedDialExpanded },
+                            ),
                     ) {
-                        SpeedDialActionItem(
-                            label = if (isNoteTab) "录音记录笔记" else "录制一段音频",
-                            subtitle = "现场 M4A 语音快记",
-                            icon = Icons.Rounded.Mic,
-                            iconTint = colors.red,
-                            onClick = {
-                                speedDialExpanded = false
-                                onOpenComposer(activeBookId, QuickCaptureAction.AUDIO, defaultFabEntryType)
-                            },
-                        )
-                        SpeedDialActionItem(
-                            label = if (isNoteTab) "拍照 / 传图记笔记" else "拍照 / 上传图片",
-                            subtitle = "最多支持 9 张多图",
-                            icon = Icons.Rounded.CameraAlt,
-                            iconTint = colors.accentBlue,
-                            onClick = {
-                                speedDialExpanded = false
-                                onOpenComposer(activeBookId, QuickCaptureAction.CAMERA, defaultFabEntryType)
-                            },
-                        )
-                        SpeedDialActionItem(
-                            label = if (isNoteTab) "新建完整笔记" else "新建完整事件",
-                            subtitle = "Markdown 正文 + 图文语音",
-                            icon = Icons.Rounded.Edit,
-                            iconTint = colors.green,
-                            onClick = {
-                                speedDialExpanded = false
-                                onOpenComposer(activeBookId, QuickCaptureAction.NOTE, defaultFabEntryType)
-                            },
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = if (speedDialExpanded) "关闭快记菜单" else "展开快记菜单",
+                            tint = colors.accentBlue,
+                            modifier = Modifier
+                                .size(28.dp)
+                                .rotate(fabRotation),
                         )
                     }
-                }
-
-                FloatingActionButton(
-                    onClick = { speedDialExpanded = !speedDialExpanded },
-                    modifier = Modifier.size(56.dp),
-                    shape = RoundedCornerShape(FlyTodoDimens.radiusFab),
-                    containerColor = colors.btnBg,
-                    contentColor = colors.btnInk,
-                    elevation = FloatingActionButtonDefaults.elevation(
-                        defaultElevation = 3.dp,
-                        pressedElevation = 6.dp,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = if (speedDialExpanded) "关闭快记菜单" else "展开快记菜单",
-                        modifier = Modifier
-                            .size(26.dp)
-                            .rotate(fabRotation),
-                    )
                 }
             }
         }
@@ -372,7 +393,94 @@ fun MainShellScreen(
 }
 
 @Composable
-private fun SpeedDialActionItem(
+private fun RowScope.FloatingGlassTabItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    badgeCount: Int,
+    onClick: () -> Unit,
+) {
+    val colors = FlyTodoTheme.colors
+    val darkGlass = colors.isDark
+    val selectedColor = colors.accentBlue
+    val restingColor = if (darkGlass) Color(0xFFE5E7EB).copy(alpha = 0.72f) else Color(0xFF4B5563)
+
+    val foreground by animateColorAsState(
+        targetValue = if (selected) selectedColor else restingColor,
+        animationSpec = tween(180),
+        label = "tab_fg",
+    )
+    val selectionProgress = animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "tab_selection",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .weight(1f)
+            .mobileNavigationSelection(selectionProgress, darkGlass, accentColor = colors.accentBlue)
+            .semantics { this.selected = selected }
+            .flymbyClickable(role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = foreground,
+                modifier = Modifier.size(22.dp),
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = 8.dp, y = (-4).dp)
+                        .size(width = if (badgeCount >= 10) 20.dp else 16.dp, height = 16.dp)
+                        .clip(CircleShape)
+                        .background(colors.red),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        style = TextStyle(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            lineHeightStyle = LineHeightStyle(
+                                alignment = LineHeightStyle.Alignment.Center,
+                                trim = LineHeightStyle.Trim.Both,
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = foreground,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                lineHeightStyle = LineHeightStyle(
+                    alignment = LineHeightStyle.Alignment.Center,
+                    trim = LineHeightStyle.Trim.Both,
+                ),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SpeedDialGlassActionItem(
     label: String,
     subtitle: String,
     icon: ImageVector,
@@ -380,21 +488,26 @@ private fun SpeedDialActionItem(
     onClick: () -> Unit,
 ) {
     val colors = FlyTodoTheme.colors
+    val palette = if (colors.isDark) {
+        MobileLiquidGlassDefaults.neutralDark().copy(fillColor = Color(0xEB1A1E28))
+    } else {
+        MobileLiquidGlassDefaults.neutralLight().copy(fillColor = Color(0xF5FFFFFF))
+    }
+    val shadowColor = Color.Black.copy(alpha = if (colors.isDark) 0.28f else 0.10f)
+
     Row(
+        modifier = Modifier.flymbyClickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Surface(
-            onClick = onClick,
-            shape = RoundedCornerShape(FlyTodoDimens.radiusLg),
-            color = colors.bgSurface,
-            border = BorderStroke(1.dp, colors.line),
-            shadowElevation = 2.dp,
+        Box(
+            modifier = Modifier
+                .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = shadowColor, spotColor = shadowColor)
+                .clip(RoundedCornerShape(16.dp))
+                .mobileLiquidGlassSurface(shape = RoundedCornerShape(16.dp), palette = palette)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.End,
-            ) {
+            Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
@@ -409,22 +522,20 @@ private fun SpeedDialActionItem(
             }
         }
 
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.size(44.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = colors.bgSurface,
-            border = BorderStroke(1.dp, colors.line),
-            shadowElevation = 2.dp,
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .shadow(4.dp, CircleShape, ambientColor = shadowColor, spotColor = shadowColor)
+                .clip(CircleShape)
+                .mobileLiquidGlassSurface(shape = CircleShape, palette = palette),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

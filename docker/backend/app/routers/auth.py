@@ -135,7 +135,7 @@ async def register(
 
     async with database.acquire() as conn:
         async with conn.transaction():
-            registration_mode = await get_system_setting(conn, "registration_mode", "invite_only")
+            registration_mode = await get_system_setting(conn, "registration_mode", "admin_only")
             if registration_mode == "admin_only":
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,

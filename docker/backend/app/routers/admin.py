@@ -116,12 +116,12 @@ def _row_to_llm_item(row: dict[str, Any]) -> LlmProviderItem:
 def _normalize_registration_mode(value: object) -> Literal["admin_only", "invite_only", "open"]:
     if isinstance(value, str) and value in _VALID_REGISTRATION_MODES:
         return value  # type: ignore[return-value]
-    return "invite_only"
+    return "admin_only"
 
 
 async def _fetch_system_settings(conn: SqliteConnection) -> SystemSettingsResponse:
     registration_mode = _normalize_registration_mode(
-        await get_system_setting(conn, "registration_mode", "invite_only")
+        await get_system_setting(conn, "registration_mode", "admin_only")
     )
     max_images_raw = await get_system_setting(
         conn, "max_images_per_event", settings.max_images_per_event

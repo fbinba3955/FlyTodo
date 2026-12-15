@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -59,11 +62,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,13 +80,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.flytodo.android.AppContainer
 import com.flytodo.android.core.designsystem.EmptyStateView
@@ -88,6 +98,11 @@ import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.PriorityDot
 import com.flytodo.android.core.designsystem.SkeletonEventCard
+import com.flytodo.android.core.designsystem.flymby.MobileTopBarActionButton
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurBackdrop
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarBlurState
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarScrollFraction
 import com.flytodo.android.core.model.EventBookItem
 import com.flytodo.android.core.model.TodoCreateRequest
 import com.flytodo.android.core.model.TodoItem
@@ -108,12 +123,19 @@ fun TodosTabScreen(
     container: AppContainer,
     listState: LazyListState,
     highlightTodoId: String?,
+    bottomContentPadding: Dp = FlyTodoDimens.bottomListClearance,
     onOpenEventDetail: (eventId: String) -> Unit,
 ) {
     val colors = FlyTodoTheme.colors
     val scope = rememberCoroutineScope()
     val view = LocalView.current
+    val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val titleBlurState = rememberMobileTitleBarBlurState()
+    val titleBlurFraction = rememberMobileTitleBarScrollFraction(listState)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = if (headerHeightPx > 0) with(density) { headerHeightPx.toDp() } else statusBarTop + 98.dp
 
     val activeProfile by container.repository.activeProfileState.collectAsState()
     val profileId = activeProfile?.profileId
@@ -202,134 +224,31 @@ fun TodosTabScreen(
         }
     }
 
-    Scaffold(
-        containerColor = colors.bgCanvas,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Surface(color = colors.bgSurface) {
-                Column(modifier = Modifier.statusBarsPadding()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "待办中心",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = colors.ink1,
-                            )
-                            val filterBookName = books.firstOrNull { it.id == filterBookId }?.name
-                            if (filterBookName != null) {
-                                Text(
-                                    text = "事件簿：$filterBookName",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.accentBlue,
-                                )
-                            }
-                        }
-
-                        IconButton(onClick = {
-                            searchVisible = !searchVisible
-                            if (!searchVisible) searchQuery = ""
-                        }) {
-                            Icon(
-                                imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = "搜索待办",
-                                tint = colors.ink2,
-                            )
-                        }
-                        IconButton(onClick = { showBookFilterSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.FilterList,
-                                contentDescription = "按事件簿筛选",
-                                tint = if (filterBookId != null) colors.accentBlue else colors.ink2,
-                            )
-                        }
-                        IconButton(onClick = { showCreateSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = "新建独立待办",
-                                tint = colors.accentBlue,
-                            )
-                        }
-                    }
-
-                    if (searchVisible) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            placeholder = { Text("搜索待办标题或描述…") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-
-                    // 5 视图横向胶囊
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(TodoViewFilter.entries) { filter ->
-                            val selected = selectedView == filter
-                            val showOverdueBadge = filter == TodoViewFilter.OVERDUE && overdueCount > 0
-                            Surface(
-                                onClick = { selectedView = filter },
-                                shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
-                                color = if (selected) colors.btnBg else colors.bgSubtle,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (selected) colors.btnBg else colors.line,
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Text(
-                                        text = filter.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selected) colors.btnInk else colors.ink2,
-                                    )
-                                    if (showOverdueBadge) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(colors.red)
-                                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                                        ) {
-                                            Text(
-                                                text = overdueCount.toString(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(thickness = 1.dp, color = colors.line)
-                }
-            }
-        },
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
+        val pullState = rememberPullToRefreshState()
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
                 scope.launch { runCatching { container.repository.syncTodosIncrementalAndReminders() } }
                 loadTodos(showPull = true)
             },
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.Indicator(
+                    state = pullState,
+                    isRefreshing = refreshing,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = headerHeightDp),
+                )
+            },
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .mobileTitleBarBlurSource(titleBlurState),
         ) {
             LazyColumn(
                 state = listState,
@@ -337,8 +256,8 @@ fun TodosTabScreen(
                 contentPadding = PaddingValues(
                     start = FlyTodoDimens.pageHorizontal,
                     end = FlyTodoDimens.pageHorizontal,
-                    top = 12.dp,
-                    bottom = FlyTodoDimens.bottomListClearance,
+                    top = headerHeightDp + 6.dp,
+                    bottom = bottomContentPadding,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -347,7 +266,7 @@ fun TodosTabScreen(
                     Surface(
                         shape = RoundedCornerShape(FlyTodoDimens.radiusCard),
                         color = colors.bgSurface,
-                        border = BorderStroke(1.dp, colors.line),
+                        border = BorderStroke(0.6.dp, colors.line),
                     ) {
                         Row(
                             modifier = Modifier
@@ -388,7 +307,7 @@ fun TodosTabScreen(
                     item {
                         EmptyStateView(
                             title = "暂无${selectedView.label}待办",
-                            subtitle = "上方快速添加，或通过右下角「+」记录事件由 AI 自动拆解待办",
+                            subtitle = "上方快速添加，或通过底部右侧「+」记录事件由 AI 自动拆解待办",
                         )
                     }
                 } else {
@@ -417,6 +336,151 @@ fun TodosTabScreen(
                 }
             }
         }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .mobileTitleBarBlurBackdrop(
+                    state = titleBlurState,
+                    blurFraction = titleBlurFraction,
+                )
+                .onSizeChanged { headerHeightPx = it.height }
+                .statusBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "待办中心",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ink1,
+                    )
+                    val filterBookName = books.firstOrNull { it.id == filterBookId }?.name
+                    if (filterBookName != null) {
+                        Text(
+                            text = "事件簿：$filterBookName",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accentBlue,
+                        )
+                    }
+                }
+
+                MobileTopBarActionButton(
+                    onClick = {
+                        searchVisible = !searchVisible
+                        if (!searchVisible) searchQuery = ""
+                    },
+                    circleSize = 36.dp,
+                    touchTargetSize = 38.dp,
+                ) {
+                    Icon(
+                        imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = "搜索待办",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                MobileTopBarActionButton(
+                    onClick = { showBookFilterSheet = true },
+                    circleSize = 36.dp,
+                    touchTargetSize = 38.dp,
+                    contentColor = if (filterBookId != null) colors.accentBlue else null,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FilterList,
+                        contentDescription = "按事件簿筛选",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                MobileTopBarActionButton(
+                    onClick = { showCreateSheet = true },
+                    circleSize = 36.dp,
+                    touchTargetSize = 38.dp,
+                    contentColor = colors.accentBlue,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "新建独立待办",
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            if (searchVisible) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("搜索待办标题或描述…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(TodoViewFilter.entries) { filter ->
+                    val selected = selectedView == filter
+                    val showOverdueBadge = filter == TodoViewFilter.OVERDUE && overdueCount > 0
+                    Surface(
+                        onClick = { selectedView = filter },
+                        shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
+                        color = if (selected) colors.accentBlueSoft else if (colors.isDark) Color(0xFF1C202A) else Color(0xFFEAECEF),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) colors.accentBlueBorder else Color.Transparent,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Text(
+                                text = filter.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) colors.accentBlue else colors.ink2,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (showOverdueBadge) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.red)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                ) {
+                                    Text(
+                                        text = overdueCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomContentPadding),
+        )
     }
 
     if (showCreateSheet) {

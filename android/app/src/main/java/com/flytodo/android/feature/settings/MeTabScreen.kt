@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,13 +55,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.flytodo.android.AppContainer
 import com.flytodo.android.core.designsystem.FlyCard
 import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurBackdrop
+import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarBlurState
+import com.flytodo.android.core.designsystem.flymby.rememberMobileTitleBarScrollFraction
 import com.flytodo.android.core.model.ThemeMode
 import com.flytodo.android.core.network.CoilMediaFactory
 import com.flytodo.android.core.util.DateTimeUtils
@@ -68,17 +81,25 @@ import kotlinx.coroutines.withContext
 fun MeTabScreen(
     container: AppContainer,
     pendingDraftCount: Int,
+    bottomContentPadding: Dp = FlyTodoDimens.bottomListClearance,
     onOpenDraftBox: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenServerConnect: () -> Unit,
 ) {
     val colors = FlyTodoTheme.colors
     val context = LocalContext.current
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+    val titleBlurState = rememberMobileTitleBarBlurState()
+    val titleBlurFraction = rememberMobileTitleBarScrollFraction(listState)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val headerHeightDp = if (headerHeightPx > 0) with(density) { headerHeightPx.toDp() } else statusBarTop + 56.dp
 
     val activeProfile by container.repository.activeProfileState.collectAsState()
-    val themeMode by container.preferencesStore.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+    val themeMode by container.preferencesStore.themeMode.collectAsState(initial = ThemeMode.DARK)
     val canExactAlarm = remember { container.reminderScheduler.canScheduleExactAlarms() }
     var cacheBytes by remember { mutableLongStateOf(0L) }
 
@@ -86,34 +107,22 @@ fun MeTabScreen(
         cacheBytes = withContext(Dispatchers.IO) { CoilMediaFactory.getCacheSizeBytes(context) }
     }
 
-    Scaffold(
-        containerColor = colors.bgCanvas,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            Surface(color = colors.bgSurface) {
-                Column(modifier = Modifier.statusBarsPadding()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "我的",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = colors.ink1,
-                        )
-                    }
-                    HorizontalDivider(thickness = 1.dp, color = colors.line)
-                }
-            }
-        },
-    ) { padding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bgCanvas),
+    ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+                .mobileTitleBarBlurSource(titleBlurState),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = headerHeightDp + 6.dp,
+                bottom = bottomContentPadding,
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 账户与服务器名片
@@ -273,6 +282,33 @@ fun MeTabScreen(
                 }
             }
         }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth()
+                .mobileTitleBarBlurBackdrop(
+                    state = titleBlurState,
+                    blurFraction = titleBlurFraction,
+                )
+                .onSizeChanged { headerHeightPx = it.height }
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(
+                text = "我的",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.ink1,
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = bottomContentPadding),
+        )
     }
 }
 

@@ -193,6 +193,6 @@ CREATE TABLE IF NOT EXISTS system_settings (
 );
 
 INSERT OR IGNORE INTO system_settings(key, value_json, updated_at) VALUES
-    ('registration_mode', '"invite_only"', '2026-01-01T00:00:00+00:00'),
+    ('registration_mode', '"admin_only"', '2026-01-01T00:00:00+00:00'),
     ('max_images_per_event', '9', '2026-01-01T00:00:00+00:00'),
     ('max_image_size_mb', '15', '2026-01-01T00:00:00+00:00');

@@ -83,7 +83,7 @@ class ShareReceiveActivity : ComponentActivity() {
         val container = (application as FlyTodoApplication).container
 
         setContent {
-            val themeMode by container.preferencesStore.themeMode.collectAsState(initial = ThemeMode.SYSTEM)
+            val themeMode by container.preferencesStore.themeMode.collectAsState(initial = ThemeMode.DARK)
             FlyTodoTheme(themeMode = themeMode) {
                 ShareReceiveSheetContent(
                     container = container,

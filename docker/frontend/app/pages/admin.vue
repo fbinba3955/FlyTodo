@@ -109,7 +109,7 @@ const creatingInvite = ref(false)
 
 // 系统参数
 const systemSettings = reactive<SystemSettings>({
-  registration_mode: 'invite_only',
+  registration_mode: 'admin_only',
   max_images_per_event: 9,
   max_image_size_mb: 15,
 })
@@ -764,10 +764,10 @@ watch(
         <div class="section-box">
           <div class="section-head">
             <div>
-              <h2 class="section-title">团队成员 ({{ users.length }})</h2>
-              <p class="section-desc">成员独立拥有个人空间与默认事件簿，停用后将立刻拦截接口请求</p>
+              <h2 class="section-title">成员账号管理 ({{ users.length }})</h2>
+              <p class="section-desc">管理员可在此创建其他成员或管理员账号，每个账号独立拥有个人空间与默认事件簿</p>
             </div>
-            <button class="btn-primary btn-sm" @click="openCreateUser">+ 新建成员</button>
+            <button class="btn-primary btn-sm" @click="openCreateUser">+ 创建账号</button>
           </div>
 
           <div v-if="loadingUsers && !users.length" class="empty-hint">加载成员列表...</div>
@@ -886,8 +886,8 @@ watch(
                 :class="{ selected: systemSettings.registration_mode === 'admin_only' }"
                 @click="systemSettings.registration_mode = 'admin_only'"
               >
-                <div class="mode-title">仅管理员创建</div>
-                <div class="mode-desc">关闭前台注册入口，仅管理员在后台添加成员</div>
+                <div class="mode-title">仅管理员创建（推荐）</div>
+                <div class="mode-desc">关闭前台注册入口，仅管理员在后台创建其他账号</div>
               </button>
               <button
                 type="button"
@@ -895,7 +895,7 @@ watch(
                 :class="{ selected: systemSettings.registration_mode === 'invite_only' }"
                 @click="systemSettings.registration_mode = 'invite_only'"
               >
-                <div class="mode-title">邀请码注册（推荐）</div>
+                <div class="mode-title">邀请码注册</div>
                 <div class="mode-desc">小团队凭有效邀请码自助注册账号</div>
               </button>
               <button
@@ -1055,7 +1055,7 @@ watch(
     <div v-if="showUserModal" class="modal-mask" @click.self="showUserModal = false">
       <div class="modal-panel">
         <div class="modal-head">
-          <h3 class="modal-title">新建团队成员</h3>
+          <h3 class="modal-title">创建新账号</h3>
           <button class="btn-text" @click="showUserModal = false">关闭</button>
         </div>
 

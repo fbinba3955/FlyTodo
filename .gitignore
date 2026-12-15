@@ -37,7 +37,14 @@ dist/
 # Mobile (Phase 2: Android / HarmonyOS)
 android/.gradle/
 android/local.properties
+android/signing/
+android/signing.properties
 android/**/build/
 harmonyos/.hvigor/
 harmonyos/oh_modules/
 harmonyos/**/build/
+*.jks
+*.keystore
+*.p12
+*.cer
+*.p7b

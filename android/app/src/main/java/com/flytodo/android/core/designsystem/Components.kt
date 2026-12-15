@@ -78,8 +78,8 @@ fun FlyCard(
             .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = bg,
-        border = BorderStroke(1.dp, colors.line),
-        shadowElevation = 0.dp,
+        border = BorderStroke(0.6.dp, colors.line.copy(alpha = if (colors.isDark) 0.9f else 0.7f)),
+        shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
     ) {
         Column(
             modifier = Modifier.padding(FlyTodoDimens.cardPadding),
@@ -202,8 +202,12 @@ fun AiStatusBadge(
         Text(
             text = label,
             fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.Medium,
             color = fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -263,24 +267,28 @@ fun AudioPlayerPill(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(FlyTodoDimens.radiusLg))
+            .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
             .background(colors.bgSubtle)
-            .border(1.dp, if (isActive) colors.accentBlueBorder else colors.line, RoundedCornerShape(FlyTodoDimens.radiusLg))
+            .border(
+                width = if (isActive) 1.dp else 0.5.dp,
+                color = if (isActive) colors.accentBlueBorder else colors.line.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
+            )
             .clickable { onTogglePlay(audio.id, resolvedUrl) }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(32.dp)
                 .clip(CircleShape)
-                .background(if (isActive) colors.accentBlue else colors.btnBg),
+                .background(colors.accentBlue),
             contentAlignment = Alignment.Center,
         ) {
             if (isBuffering) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                     strokeWidth = 2.dp,
                     color = Color.White,
                 )
@@ -288,68 +296,54 @@ fun AudioPlayerPill(
                 Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (isPlaying) "暂停音频" else "播放音频",
-                    tint = if (isActive) Color.White else colors.btnInk,
-                    modifier = Modifier.size(20.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
 
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = if (isActive) colors.accentBlue else colors.ink3,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = audio.originalFilename.ifBlank { "语音记录.m4a" },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.ink1,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+        // 胶囊内紧凑声波条（与原型/鸿蒙沉浸样式保持一致）
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(22.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            val heights = remember {
+                listOf(6, 12, 18, 10, 20, 14, 8, 16, 12, 18, 9, 14, 10, 16, 8, 12, 6, 10)
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            if (isActive) {
-                LinearProgressIndicator(
-                    progress = { progress },
+            val activeCount = if (isActive) {
+                (progress * heights.size).toInt().coerceIn(1, heights.size)
+            } else {
+                5
+            }
+            heights.forEachIndexed { idx, h ->
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp)),
-                    color = colors.accentBlue,
-                    trackColor = colors.line,
+                        .width(3.dp)
+                        .height(h.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (idx < activeCount) colors.accentBlue else colors.lineStrong,
+                        ),
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = if (isActive) {
-                        "${DateTimeUtils.formatDurationMs(playbackState.positionMs)} / ${DateTimeUtils.formatDurationMs(durationMs)}"
-                    } else if (durationMs > 0L) {
-                        DateTimeUtils.formatDurationMs(durationMs)
-                    } else {
-                        DateTimeUtils.formatFileSize(audio.fileSize)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.ink3,
-                )
-                if (audio.fileSize > 0L && durationMs > 0L) {
-                    Text(
-                        text = DateTimeUtils.formatFileSize(audio.fileSize),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.ink3,
-                    )
-                }
             }
         }
+
+        Text(
+            text = if (isActive) {
+                DateTimeUtils.formatDurationMs(playbackState.positionMs)
+            } else if (durationMs > 0L) {
+                DateTimeUtils.formatDurationMs(durationMs)
+            } else {
+                DateTimeUtils.formatFileSize(audio.fileSize)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.ink3,
+            maxLines = 1,
+            softWrap = false,
+        )
 
         trailingAction?.invoke()
     }
@@ -364,7 +358,7 @@ fun ImageAdaptiveGrid(
 ) {
     if (images.isEmpty()) return
     val colors = FlyTodoTheme.colors
-    val shape = RoundedCornerShape(FlyTodoDimens.radiusMd)
+    val shape = RoundedCornerShape(FlyTodoDimens.radiusLg)
 
     when (images.size) {
         1 -> {
@@ -633,8 +627,11 @@ fun NoteEntryBadge(modifier: Modifier = Modifier) {
         Text(
             text = "笔记",
             fontSize = 11.sp,
+            lineHeight = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.amber,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
         )
     }

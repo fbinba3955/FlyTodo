@@ -61,7 +61,7 @@ def _check_upload_dir_writable(upload_dir: Path) -> bool:
 def _normalize_registration_mode(value: object) -> Literal["admin_only", "invite_only", "open"]:
     if isinstance(value, str) and value in VALID_REGISTRATION_MODES:
         return value  # type: ignore[return-value]
-    return "invite_only"
+    return "admin_only"
 
 
 async def bootstrap_admin_from_env(database: Database) -> bool:
@@ -156,7 +156,7 @@ async def get_system_info(database: Database = Depends(get_db)) -> SystemInfoRes
             )
         )
         registration_mode = _normalize_registration_mode(
-            await get_system_setting(conn, "registration_mode", "invite_only")
+            await get_system_setting(conn, "registration_mode", "admin_only")
         )
         max_images_raw = await get_system_setting(
             conn, "max_images_per_event", settings.max_images_per_event

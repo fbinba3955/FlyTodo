@@ -35,8 +35,8 @@ class UserPreferencesStore(
     }
 
     val themeMode: Flow<ThemeMode> = context.flyTodoDataStore.data.map { prefs ->
-        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
-        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.SYSTEM)
+        val raw = prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name
+        runCatching { ThemeMode.valueOf(raw) }.getOrDefault(ThemeMode.DARK)
     }
 
     val profiles: Flow<List<ServerProfile>> = context.flyTodoDataStore.data.map { prefs ->

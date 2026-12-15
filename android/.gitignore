@@ -9,8 +9,13 @@ captures/
 *.dex
 *.class
 
-# Local IDE / SDK paths
+# Local IDE / SDK paths & private signing keys (NEVER commit)
 local.properties
+signing/
+signing.properties
+*.jks
+*.keystore
+*.p12
 .idea/
 *.iml
 .DS_Store
