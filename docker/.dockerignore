@@ -1,0 +1,12 @@
+.env
+data/
+backups/
+**/.git
+**/.DS_Store
+**/node_modules
+**/.nuxt
+**/.output
+**/dist
+**/.venv
+**/__pycache__
+**/*.pyc

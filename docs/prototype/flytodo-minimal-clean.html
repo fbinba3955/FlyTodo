@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FlyTodo · 极简浅色 / 深色双主题原型</title>
+<style>
+  :root,
+  [data-theme="light"] {
+    --bg-canvas: #F5F6F8;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F7F8FA;
+    --bg-hover: #F1F3F6;
+    --line: #E8EBEF;
+    --line-strong: #D6DCE4;
+    --ink-1: #111827;
+    --ink-2: #4B5563;
+    --ink-3: #8C95A4;
+    --btn-bg: #18181B;
+    --btn-ink: #FFFFFF;
+    --accent-blue: #2563EB;
+    --accent-blue-soft: #EFF6FF;
+    --accent-blue-border: #BFDBFE;
+    --summary-bar: #DBEAFE;
+    --green: #16A34A;
+    --red: #DC2626;
+    --chk-border: #CBD5E1;
+    --avatar-bg: #E5E7EB;
+    --shadow-frame: 0 6px 24px rgba(17, 24, 39, 0.05);
+    --shadow-pill: 0 1px 3px rgba(17, 24, 39, 0.06);
+    /* SVG 拟真缩略图配色 */
+    --svg-bg: #F8FAFC;
+    --svg-card: #FFFFFF;
+    --svg-card-stroke: #E2E8F0;
+    --svg-bar-1: #E2E8F0;
+    --svg-bar-2: #CBD5E1;
+    --svg-blue-bg: #EFF6FF;
+    --svg-blue-stroke: #93C5FD;
+    --svg-blue-ink: #1D4ED8;
+    --svg-green-bg: #F0FDF4;
+    --svg-green-stroke: #86EFAC;
+    --svg-green-ink: #15803D;
+    --svg-code-1: #2563EB;
+    --svg-code-2: #334155;
+    --svg-code-3: #64748B;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+
+  [data-theme="dark"] {
+    --bg-canvas: #0B0D11;
+    --bg-surface: #14171E;
+    --bg-subtle: #101319;
+    --bg-hover: #1C202A;
+    --line: #232834;
+    --line-strong: #323846;
+    --ink-1: #F3F4F6;
+    --ink-2: #A1A9B8;
+    --ink-3: #6B7280;
+    --btn-bg: #F3F4F6;
+    --btn-ink: #111827;
+    --accent-blue: #60A5FA;
+    --accent-blue-soft: rgba(59, 130, 246, 0.14);
+    --accent-blue-border: rgba(96, 165, 250, 0.32);
+    --summary-bar: rgba(96, 165, 250, 0.35);
+    --green: #4ADE80;
+    --red: #F87171;
+    --chk-border: #4B5563;
+    --avatar-bg: #262C38;
+    --shadow-frame: 0 12px 32px rgba(0, 0, 0, 0.36);
+    --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.35);
+    /* SVG 拟真缩略图深色配色 */
+    --svg-bg: #181C25;
+    --svg-card: #1F2430;
+    --svg-card-stroke: #2E3444;
+    --svg-bar-1: #2A3040;
+    --svg-bar-2: #394154;
+    --svg-blue-bg: rgba(59, 130, 246, 0.16);
+    --svg-blue-stroke: rgba(96, 165, 250, 0.45);
+    --svg-blue-ink: #93C5FD;
+    --svg-green-bg: rgba(34, 197, 94, 0.14);
+    --svg-green-stroke: rgba(74, 222, 128, 0.4);
+    --svg-green-ink: #86EFAC;
+    --svg-code-1: #60A5FA;
+    --svg-code-2: #CBD5E1;
+    --svg-code-3: #64748B;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    color: var(--ink-1);
+    -webkit-font-smoothing: antialiased;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  .wrap {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* 顶部控制条：页面切换 + 浅色/深色主题切换 */
+  .view-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+
+  .view-tabs {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+
+  .view-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: var(--sans);
+    white-space: nowrap;
+  }
+  .view-tab:hover { background: var(--bg-hover); color: var(--ink-1); }
+  .view-tab.active { background: var(--btn-bg); color: var(--btn-ink); }
+
+  .theme-switch {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--line);
+  }
+  .theme-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-3);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: var(--sans);
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .theme-btn.active {
+    background: var(--bg-surface);
+    color: var(--ink-1);
+    box-shadow: var(--shadow-pill);
+  }
+
+  /* 主应用窗口 */
+  .app-frame {
+    background: var(--bg-surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: var(--shadow-frame);
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  /* 通用按钮 */
+  .btn-primary {
+    appearance: none;
+    border: none;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: opacity 0.15s ease;
+    font-family: var(--sans);
+  }
+  .btn-primary:hover { opacity: 0.88; }
+
+  .btn-secondary {
+    appearance: none;
+    background: var(--bg-surface);
+    color: var(--ink-2);
+    border: 1px solid var(--line-strong);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+    font-family: var(--sans);
+  }
+  .btn-secondary:hover { background: var(--bg-hover); color: var(--ink-1); }
+
+  .btn-text {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-family: var(--sans);
+  }
+  .btn-text:hover { background: var(--bg-hover); color: var(--ink-1); }
+
+  /* ==================== 视图 1：工作台 ==================== */
+  .layout {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    min-height: 620px;
+  }
+
+  .sidebar {
+    background: var(--bg-subtle);
+    border-right: 1px solid var(--line);
+    padding: 18px 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+  }
+
+  .brand-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    font-weight: 700;
+    font-size: 13px;
+    display: grid;
+    place-items: center;
+  }
+
+  .brand-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-1);
+  }
+
+  .side-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding: 0 8px;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 9px;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .nav-item:hover { background: var(--bg-hover); color: var(--ink-1); }
+  .nav-item.active {
+    background: var(--bg-surface);
+    color: var(--ink-1);
+    font-weight: 600;
+    box-shadow: var(--shadow-pill);
+  }
+
+  .nav-num {
+    font-size: 11px;
+    color: var(--ink-3);
+    font-family: var(--mono);
+  }
+
+  .book-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .nav-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .nav-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .side-bottom {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 4px;
+  }
+
+  .avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--avatar-bg);
+    color: var(--ink-1);
+    font-size: 11px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  /* 右侧主内容区 */
+  .content {
+    padding: 22px 26px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  .book-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .book-head-left {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    min-width: 0;
+  }
+
+  .book-cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #2563EB 0%, #60A5FA 100%);
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 17px;
+    display: grid;
+    place-items: center;
+  }
+
+  .book-title {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink-1);
+    line-height: 1.25;
+  }
+
+  .book-desc {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    margin-top: 3px;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* 筛选条 */
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .tag-list {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .tag-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: var(--bg-subtle);
+    color: var(--ink-2);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    cursor: pointer;
+    font-family: var(--sans);
+    transition: all 0.12s ease;
+    white-space: nowrap;
+  }
+  .tag-btn:hover { background: var(--bg-hover); color: var(--ink-1); }
+  .tag-btn.active {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    font-weight: 500;
+  }
+
+  .seg {
+    display: inline-flex;
+    background: var(--bg-subtle);
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+  }
+  .seg button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-3);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: var(--sans);
+    white-space: nowrap;
+  }
+  .seg button.active {
+    background: var(--bg-surface);
+    color: var(--ink-1);
+    box-shadow: var(--shadow-pill);
+  }
+
+  /* 事件流 */
+  .event-feed {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .event-block {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .event-block:first-child { padding-top: 4px; }
+  .event-block:last-child { border-bottom: none; padding-bottom: 0; }
+
+  .event-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .event-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-1);
+    letter-spacing: -0.01em;
+  }
+
+  .event-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .meta-tag {
+    color: var(--accent-blue);
+    font-weight: 500;
+  }
+
+  .mode-pill {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--bg-hover);
+    color: var(--ink-2);
+  }
+  .mode-pill.ai {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+  }
+
+  .photo-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .photo-thumb {
+    width: 116px;
+    height: 76px;
+    border-radius: 9px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--svg-bg);
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+  }
+  .photo-thumb:hover {
+    transform: translateY(-1px);
+    border-color: var(--line-strong);
+  }
+  .photo-thumb svg { width: 100%; height: 100%; display: block; }
+
+  .summary-text {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    padding-left: 11px;
+    border-left: 2px solid var(--summary-bar);
+    line-height: 1.65;
+  }
+
+  .todo-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .todo-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    margin: 0 -8px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .todo-item:hover { background: var(--bg-hover); }
+
+  .todo-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .chk {
+    width: 16px;
+    height: 16px;
+    border-radius: 5px;
+    border: 1.5px solid var(--chk-border);
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    color: var(--btn-ink);
+    flex-shrink: 0;
+    transition: all 0.12s ease;
+  }
+  .todo-item.done .chk {
+    background: var(--btn-bg);
+    border-color: var(--btn-bg);
+  }
+  .todo-item.done .todo-name {
+    color: var(--ink-3);
+    text-decoration: line-through;
+  }
+
+  .todo-name {
+    font-size: 13px;
+    color: var(--ink-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .todo-due {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .todo-due.urgent { color: var(--red); font-weight: 500; }
+
+  /* ==================== 视图 2：提交新事件 ==================== */
+  .center-stage {
+    padding: 26px 24px 30px;
+    background: var(--bg-canvas);
+    display: flex;
+    justify-content: center;
+  }
+
+  .clean-panel {
+    width: 100%;
+    max-width: 580px;
+    background: var(--bg-surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 22px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .input, .textarea, .select {
+    width: 100%;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    color: var(--ink-1);
+    background: var(--bg-subtle);
+    font-family: var(--sans);
+    outline: none;
+  }
+  .input:focus, .textarea:focus, .select:focus {
+    border-color: var(--accent-blue);
+    box-shadow: 0 0 0 3px var(--accent-blue-soft);
+  }
+
+  .mode-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  .mode-option {
+    padding: 12px 13px;
+    border-radius: 10px;
+    border: 1.5px solid var(--line);
+    background: var(--bg-subtle);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mode-option.selected {
+    border-color: var(--accent-blue);
+    background: var(--accent-blue-soft);
+  }
+
+  .upload-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .upload-slot {
+    aspect-ratio: 4 / 3;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    overflow: hidden;
+    background: var(--bg-subtle);
+  }
+  .upload-slot.add {
+    border-style: dashed;
+    border-color: var(--line-strong);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  /* ==================== 视图 3：单事件详情与编辑 ==================== */
+  .detail-layout {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    min-height: 560px;
+  }
+
+  .detail-media {
+    background: var(--bg-subtle);
+    border-right: 1px solid var(--line);
+    padding: 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .detail-form {
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* ==================== 视图 4：管理后台 ==================== */
+  .admin-page {
+    padding: 22px 26px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+
+  .stat-box {
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--line);
+  }
+
+  .stat-val {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink-1);
+    letter-spacing: -0.02em;
+    margin-top: 2px;
+  }
+
+  .admin-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 16px;
+  }
+
+  .section-box {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .model-row {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .model-row.is-default {
+    background: var(--accent-blue-soft);
+    border-color: var(--accent-blue-border);
+  }
+
+  @media (max-width: 680px) {
+    .layout, .detail-layout, .admin-grid, .mode-pair { grid-template-columns: 1fr; }
+    .sidebar, .detail-media { border-right: none; border-bottom: 1px solid var(--line); }
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- 顶部页面切换 + 浅色/深色主题切换 -->
+  <div class="view-bar">
+    <div class="view-tabs" id="viewTabs">
+      <button class="view-tab active" data-view="workspace">工作台</button>
+      <button class="view-tab" data-view="composer">记录事件</button>
+      <button class="view-tab" data-view="detail">事件编辑</button>
+      <button class="view-tab" data-view="admin">后台管理</button>
+      <button class="view-tab" data-view="setup">首次初始化</button>
+    </div>
+    <div class="theme-switch" id="themeSwitch">
+      <button class="theme-btn" data-theme-set="light">☀ 浅色</button>
+      <button class="theme-btn active" data-theme-set="dark">☾ 深色</button>
+    </div>
+  </div>
+
+  <!-- 主应用窗口 -->
+  <div class="app-frame">
+
+    <!-- ==================== 1. 事件簿工作台 ==================== -->
+    <section class="screen active" id="screen-workspace">
+      <div class="layout">
+        <aside class="sidebar">
+          <div class="brand">
+            <div class="brand-left">
+              <div class="brand-mark">F</div>
+              <span class="brand-name">FlyTodo</span>
+            </div>
+            <button class="btn-text" style="font-size:13px;" id="sideThemeBtn" title="切换浅色/深色">☀</button>
+          </div>
+
+          <div>
+            <div class="side-label"><span>视图</span></div>
+            <div class="nav-group">
+              <div class="nav-item">
+                <span class="nav-text">今日待办</span>
+                <span class="nav-num">4</span>
+              </div>
+              <div class="nav-item">
+                <span class="nav-text">即将到期</span>
+                <span class="nav-num">7</span>
+              </div>
+              <div class="nav-item">
+                <span class="nav-text">全部事件</span>
+                <span class="nav-num">26</span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="side-label">
+              <span>事件簿</span>
+              <span style="color:var(--accent-blue);cursor:pointer;" onclick="switchView('composer')">+ 新建</span>
+            </div>
+            <div class="nav-group">
+              <div class="nav-item">
+                <div class="nav-left">
+                  <span class="book-dot" style="background:#64748B;"></span>
+                  <span class="nav-text">默认事件簿</span>
+                </div>
+                <span class="nav-num">12</span>
+              </div>
+              <div class="nav-item active">
+                <div class="nav-left">
+                  <span class="book-dot" style="background:#3B82F6;"></span>
+                  <span class="nav-text">Q4 版本发版</span>
+                </div>
+                <span class="nav-num">8</span>
+              </div>
+              <div class="nav-item">
+                <div class="nav-left">
+                  <span class="book-dot" style="background:#10B981;"></span>
+                  <span class="nav-text">行政与采购</span>
+                </div>
+                <span class="nav-num">6</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-bottom">
+            <div class="nav-left">
+              <div class="avatar">A</div>
+              <span style="font-size:12px;font-weight:500;color:var(--ink-1);">Alex</span>
+            </div>
+            <button class="btn-text" onclick="switchView('admin')">管理后台</button>
+          </div>
+        </aside>
+
+        <main class="content">
+          <header class="book-header">
+            <div class="book-head-left">
+              <div class="book-cover">版</div>
+              <div style="min-width:0;">
+                <h1 class="book-title">Q4 版本发版</h1>
+                <p class="book-desc">客户端提测截图、白板架构评审记录与上线核对清单</p>
+              </div>
+            </div>
+            <div class="header-actions">
+              <button class="btn-secondary" onclick="switchView('detail')">设置</button>
+              <button class="btn-primary" onclick="switchView('composer')">+ 记录事件</button>
+            </div>
+          </header>
+
+          <div class="filter-bar">
+            <div class="tag-list" id="tagBar">
+              <button class="tag-btn active" data-tag="all">全部</button>
+              <button class="tag-btn" data-tag="会议纪要"># 会议纪要</button>
+              <button class="tag-btn" data-tag="鸿蒙适配"># 鸿蒙适配</button>
+              <button class="tag-btn" data-tag="上线核对"># 上线核对</button>
+              <button class="tag-btn" data-tag="验收问题"># 验收问题</button>
+            </div>
+            <div class="seg" id="subTabs">
+              <button class="active" data-sub="events">事件流</button>
+              <button data-sub="todos">待办清单</button>
+            </div>
+          </div>
+
+          <div class="event-feed" id="eventFeed">
+            <article class="event-block" data-tags="会议纪要 鸿蒙适配">
+              <div class="event-top">
+                <div>
+                  <div class="event-title">白板架构评审与音频接口对齐</div>
+                  <div class="event-meta">
+                    <span>今天 19:42</span>
+                    <span>·</span>
+                    <span class="mode-pill ai">AI 已分析</span>
+                    <span class="meta-tag">#会议纪要</span>
+                    <span class="meta-tag">#鸿蒙适配</span>
+                  </div>
+                </div>
+                <button class="btn-text" onclick="switchView('detail')">编辑</button>
+              </div>
+
+              <div class="photo-row" onclick="switchView('detail')">
+                <div class="photo-thumb">
+                  <svg viewBox="0 0 160 104" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="160" height="104" fill="var(--svg-bg)"/>
+                    <rect x="14" y="16" width="44" height="22" rx="5" fill="var(--svg-blue-bg)" stroke="var(--svg-blue-stroke)"/>
+                    <rect x="102" y="16" width="44" height="22" rx="5" fill="var(--svg-green-bg)" stroke="var(--svg-green-stroke)"/>
+                    <line x1="58" y1="27" x2="102" y2="27" stroke="var(--svg-bar-2)" stroke-dasharray="3 2"/>
+                    <rect x="48" y="60" width="64" height="24" rx="5" fill="var(--svg-card)" stroke="var(--svg-card-stroke)"/>
+                    <text x="20" y="30" fill="var(--svg-blue-ink)" font-size="8.5" font-family="sans-serif">Gateway</text>
+                    <text x="109" y="30" fill="var(--svg-green-ink)" font-size="8.5" font-family="sans-serif">Worker</text>
+                    <text x="58" y="75" fill="var(--svg-code-2)" font-size="8.5" font-family="sans-serif">PostgreSQL</text>
+                  </svg>
+                </div>
+                <div class="photo-thumb">
+                  <svg viewBox="0 0 160 104" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="160" height="104" fill="var(--svg-bg)"/>
+                    <rect x="14" y="14" width="84" height="18" rx="6" fill="var(--svg-bar-1)"/>
+                    <rect x="56" y="42" width="90" height="22" rx="6" fill="var(--svg-blue-bg)" stroke="var(--svg-blue-stroke)"/>
+                    <rect x="14" y="74" width="96" height="18" rx="6" fill="var(--svg-bar-1)"/>
+                    <rect x="66" y="49" width="66" height="4" rx="2" fill="var(--svg-blue-ink)"/>
+                    <rect x="66" y="56" width="42" height="4" rx="2" fill="var(--svg-blue-stroke)"/>
+                  </svg>
+                </div>
+                <div class="photo-thumb">
+                  <svg viewBox="0 0 160 104" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="160" height="104" fill="var(--svg-bg)"/>
+                    <rect x="18" y="18" width="124" height="68" rx="6" fill="var(--svg-card)" stroke="var(--svg-card-stroke)"/>
+                    <rect x="28" y="30" width="46" height="6" rx="3" fill="var(--svg-bar-2)"/>
+                    <rect x="28" y="44" width="98" height="5" rx="2.5" fill="var(--svg-bar-1)"/>
+                    <rect x="28" y="56" width="82" height="5" rx="2.5" fill="var(--svg-bar-1)"/>
+                    <rect x="28" y="68" width="64" height="5" rx="2.5" fill="var(--svg-blue-stroke)"/>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="summary-text">
+                图片确认采用短期签名 URL 鉴权原图与缩略图分离存储；周三前完成后端接口冻版，并核对二期鸿蒙分享通道的 multipart 上传字段。
+              </div>
+
+              <div class="todo-list">
+                <div class="todo-item" onclick="toggleTodo(this)">
+                  <div class="todo-left">
+                    <span class="chk"></span>
+                    <span class="todo-name">实现短期签名图片接口并验证并发读取</span>
+                  </div>
+                  <span class="todo-due urgent">明天 18:00</span>
+                </div>
+                <div class="todo-item done" onclick="toggleTodo(this)">
+                  <div class="todo-left">
+                    <span class="chk">✓</span>
+                    <span class="todo-name">完成事件簿与标签 PostgreSQL 迁移脚本</span>
+                  </div>
+                  <span class="todo-due">已完成</span>
+                </div>
+                <div class="todo-item" onclick="toggleTodo(this)">
+                  <div class="todo-left">
+                    <span class="chk"></span>
+                    <span class="todo-name">确认二期鸿蒙 Share Kit 多图直传字段约定</span>
+                  </div>
+                  <span class="todo-due">12月18日</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="event-block" data-tags="上线核对">
+              <div class="event-top">
+                <div>
+                  <div class="event-title">生产环境 Nginx 上传限额与 SSE 配置备忘</div>
+                  <div class="event-meta">
+                    <span>今天 14:15</span>
+                    <span>·</span>
+                    <span class="mode-pill">原样保存</span>
+                    <span class="meta-tag">#上线核对</span>
+                  </div>
+                </div>
+                <div style="display:flex;gap:4px;">
+                  <button class="btn-text" style="color:var(--accent-blue);">AI 分析</button>
+                  <button class="btn-text" onclick="switchView('detail')">编辑</button>
+                </div>
+              </div>
+
+              <div class="photo-row" onclick="switchView('detail')">
+                <div class="photo-thumb" style="width:168px;">
+                  <svg viewBox="0 0 210 96" xmlns="http://www.w3.org/2000/svg">
+                    <rect width="210" height="96" fill="var(--svg-bg)"/>
+                    <text x="12" y="24" fill="var(--svg-code-1)" font-size="8.5" font-family="monospace">client_max_body_size 50m;</text>
+                    <text x="12" y="42" fill="var(--svg-code-2)" font-size="8.5" font-family="monospace">location /api/v1/events/stream {</text>
+                    <text x="22" y="58" fill="var(--svg-code-3)" font-size="8.5" font-family="monospace">proxy_buffering off;</text>
+                    <text x="12" y="74" fill="var(--svg-code-2)" font-size="8.5" font-family="monospace">}</text>
+                  </svg>
+                </div>
+              </div>
+
+              <div class="summary-text" style="border-left-color:var(--line-strong);">
+                简介：Nginx 生产配置参考截图，先原样留存归档，上线前照此核对。
+              </div>
+
+              <div class="todo-list">
+                <div class="todo-item" onclick="toggleTodo(this)">
+                  <div class="todo-left">
+                    <span class="chk"></span>
+                    <span class="todo-name">上线前核对生产 Nginx SSE 关闭缓冲配置</span>
+                  </div>
+                  <span class="todo-due">手动添加</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div id="todoBoard" style="display:none;">
+            <div class="todo-list" style="gap:6px;">
+              <div class="todo-item" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk"></span><span class="todo-name">实现短期签名图片接口并验证并发读取</span></div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button class="btn-text" onclick="event.stopPropagation();switchView('detail')">查看原图</button>
+                  <span class="todo-due urgent">明天 18:00</span>
+                </div>
+              </div>
+              <div class="todo-item" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk"></span><span class="todo-name">确认二期鸿蒙 Share Kit 多图直传字段约定</span></div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button class="btn-text" onclick="event.stopPropagation();switchView('detail')">查看原图</button>
+                  <span class="todo-due">12月18日</span>
+                </div>
+              </div>
+              <div class="todo-item" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk"></span><span class="todo-name">上线前核对生产 Nginx SSE 关闭缓冲配置</span></div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button class="btn-text" onclick="event.stopPropagation();switchView('detail')">查看原图</button>
+                  <span class="todo-due">手动添加</span>
+                </div>
+              </div>
+              <div class="todo-item done" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk">✓</span><span class="todo-name">完成事件簿与标签 PostgreSQL 迁移脚本</span></div>
+                <span class="todo-due">已完成</span>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 记录新事件 ==================== -->
+    <section class="screen" id="screen-composer">
+      <div class="center-stage">
+        <div class="clean-panel">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <h2 style="font-size:17px;font-weight:600;">记录新事件</h2>
+              <p style="font-size:12px;color:var(--ink-3);margin-top:2px;">上传一张或多张图片并填写简介，支持粘贴截图</p>
+            </div>
+            <button class="btn-text" onclick="switchView('workspace')">返回</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div>
+              <div class="field-label"><span>归属事件簿</span></div>
+              <select class="select">
+                <option>Q4 版本发版</option>
+                <option>默认事件簿</option>
+                <option>行政与采购</option>
+              </select>
+            </div>
+            <div>
+              <div class="field-label"><span>大模型服务</span></div>
+              <select class="select">
+                <option>Qwen2.5-VL-72B（默认）</option>
+                <option>GPT-4o Vision</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="field-label"><span>保存方式</span><span style="color:var(--ink-3);">配置模型后默认 AI 分析</span></div>
+            <div class="mode-pair" id="modePair">
+              <div class="mode-option selected" onclick="selectMode(this)">
+                <div style="font-size:13px;font-weight:600;color:var(--accent-blue);">大模型分析保存</div>
+                <div style="font-size:11.5px;color:var(--ink-2);margin-top:3px;">自动总结图片、提取待办，并优先复用事件簿已有标签</div>
+              </div>
+              <div class="mode-option" onclick="selectMode(this)">
+                <div style="font-size:13px;font-weight:600;color:var(--ink-1);">原样保存</div>
+                <div style="font-size:11.5px;color:var(--ink-3);margin-top:3px;">直接保存图片与简介归档，不调用大模型，事后可补跑</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="field-label"><span>图片（3 / 9）</span></div>
+            <div class="upload-grid">
+              <div class="upload-slot"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="var(--svg-bg)"/><text x="20" y="48" fill="var(--svg-code-2)" font-size="10">白板_01.jpg</text></svg></div>
+              <div class="upload-slot"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="var(--svg-blue-bg)"/><text x="20" y="48" fill="var(--svg-blue-ink)" font-size="10">群聊_02.png</text></svg></div>
+              <div class="upload-slot"><svg viewBox="0 0 120 90"><rect width="120" height="90" fill="var(--svg-green-bg)"/><text x="20" y="48" fill="var(--svg-green-ink)" font-size="10">排期_03.png</text></svg></div>
+              <div class="upload-slot add"><span style="font-size:18px;line-height:1;">+</span><span>添加图片</span></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="field-label"><span>简介</span></div>
+            <textarea class="textarea" rows="2">今晚评审白板和微信群确认的时间节点，重点提取本周五前交付项。</textarea>
+          </div>
+
+          <div>
+            <div class="field-label"><span>标签（可选，AI 将优先复用已有标签）</span></div>
+            <div class="tag-list">
+              <button class="tag-btn active"># 会议纪要</button>
+              <button class="tag-btn active"># 鸿蒙适配</button>
+              <button class="tag-btn"># 上线核对</button>
+              <button class="tag-btn" style="border:1px dashed var(--line-strong);background:transparent;">+ 新标签</button>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
+            <button class="btn-secondary" onclick="switchView('workspace')">取消</button>
+            <button class="btn-primary" onclick="switchView('workspace')">保存并分析</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 单事件编辑 ==================== -->
+    <section class="screen" id="screen-detail">
+      <div class="detail-layout">
+        <div class="detail-media">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span style="font-size:13px;font-weight:600;">保留原图 (3)</span>
+            <button class="btn-text" style="color:var(--accent-blue);">+ 加图</button>
+          </div>
+          <div style="border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--svg-bg);">
+            <svg viewBox="0 0 240 165" xmlns="http://www.w3.org/2000/svg" style="width:100%;display:block;">
+              <rect width="240" height="165" fill="var(--svg-bg)"/>
+              <rect x="16" y="18" width="208" height="129" rx="8" fill="var(--svg-card)" stroke="var(--svg-card-stroke)"/>
+              <text x="28" y="38" fill="var(--svg-code-2)" font-size="10" font-weight="600">架构评审白板 · 2026-12-14</text>
+              <rect x="28" y="54" width="56" height="28" rx="5" fill="var(--svg-blue-bg)" stroke="var(--svg-blue-stroke)"/>
+              <text x="39" y="71" fill="var(--svg-blue-ink)" font-size="9">Nginx</text>
+              <rect x="98" y="54" width="56" height="28" rx="5" fill="var(--svg-green-bg)" stroke="var(--svg-green-stroke)"/>
+              <text x="108" y="71" fill="var(--svg-green-ink)" font-size="9">FastAPI</text>
+              <rect x="168" y="54" width="44" height="28" rx="5" fill="var(--svg-bar-1)" stroke="var(--svg-bar-2)"/>
+              <text x="179" y="71" fill="var(--svg-code-2)" font-size="9">VLM</text>
+              <rect x="64" y="102" width="112" height="30" rx="6" fill="var(--svg-bg)" stroke="var(--svg-card-stroke)"/>
+              <text x="80" y="121" fill="var(--svg-code-2)" font-size="9">PostgreSQL + Vol</text>
+            </svg>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            <div style="aspect-ratio:4/3;border-radius:7px;border:1.5px solid var(--accent-blue);background:var(--accent-blue-soft);display:grid;place-items:center;font-size:10.5px;color:var(--accent-blue);">图 1</div>
+            <div style="aspect-ratio:4/3;border-radius:7px;border:1px solid var(--line);background:var(--bg-surface);display:grid;place-items:center;font-size:10.5px;color:var(--ink-3);">图 2</div>
+            <div style="aspect-ratio:4/3;border-radius:7px;border:1px solid var(--line);background:var(--bg-surface);display:grid;place-items:center;font-size:10.5px;color:var(--ink-3);">图 3</div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:auto;">
+            <button class="btn-secondary" style="flex:1;">下载原图</button>
+            <button class="btn-text" style="color:var(--red);">删除</button>
+          </div>
+        </div>
+
+        <div class="detail-form">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <h2 style="font-size:16px;font-weight:600;">编辑事件内容</h2>
+            <div style="display:flex;gap:8px;">
+              <button class="btn-secondary">重新 AI 分析</button>
+              <button class="btn-primary" onclick="switchView('workspace')">保存修改</button>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:10px;">
+            <div>
+              <div class="field-label"><span>标题</span></div>
+              <input class="input" value="白板架构评审与音频接口对齐" />
+            </div>
+            <div>
+              <div class="field-label"><span>所属事件簿</span></div>
+              <select class="select">
+                <option>Q4 版本发版</option>
+                <option>默认事件簿</option>
+                <option>行政与采购</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="field-label"><span>简介</span></div>
+            <textarea class="textarea" rows="2">今晚评审白板和微信群确认的时间节点，重点跟踪图片鉴权和二期鸿蒙接口约定。</textarea>
+          </div>
+
+          <div>
+            <div class="field-label"><span>图片总结（AI 生成 · 可手动修改）</span></div>
+            <textarea class="textarea" rows="2">确认采用短期签名 URL 鉴权原图与缩略图分离存储；周三前完成后端接口冻版，并核对二期鸿蒙分享通道字段。</textarea>
+          </div>
+
+          <div>
+            <div class="field-label"><span>标签</span></div>
+            <div class="tag-list">
+              <button class="tag-btn active"># 会议纪要 ×</button>
+              <button class="tag-btn active"># 鸿蒙适配 ×</button>
+              <button class="tag-btn"># 上线核对</button>
+              <button class="tag-btn" style="border:1px dashed var(--line-strong);background:transparent;">+ 添加标签</button>
+            </div>
+          </div>
+
+          <div style="padding-top:8px;border-top:1px solid var(--line);">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+              <span style="font-size:13px;font-weight:600;">关联待办 (3)</span>
+              <button class="btn-text" style="color:var(--accent-blue);">+ 新增待办</button>
+            </div>
+            <div class="todo-list">
+              <div class="todo-item" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk"></span><span class="todo-name">实现短期签名图片接口并验证并发读取</span></div>
+                <span class="todo-due urgent">明天 18:00</span>
+              </div>
+              <div class="todo-item done" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk">✓</span><span class="todo-name">完成事件簿与标签 PostgreSQL 迁移脚本</span></div>
+                <span class="todo-due">已完成</span>
+              </div>
+              <div class="todo-item" onclick="toggleTodo(this)">
+                <div class="todo-left"><span class="chk"></span><span class="todo-name">确认二期鸿蒙 Share Kit 多图直传字段约定</span></div>
+                <span class="todo-due">12月18日</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 后台管理 ==================== -->
+    <section class="screen" id="screen-admin">
+      <div class="admin-page">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <h2 style="font-size:18px;font-weight:600;">管理后台</h2>
+            <p style="font-size:12px;color:var(--ink-3);margin-top:2px;">配置多模态大模型服务、团队成员账户与系统状态</p>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn-secondary" onclick="switchView('workspace')">返回工作台</button>
+            <button class="btn-primary">+ 新增模型</button>
+          </div>
+        </div>
+
+        <div class="stat-row">
+          <div class="stat-box">
+            <div style="font-size:11.5px;color:var(--ink-3);">团队成员</div>
+            <div class="stat-val">8</div>
+          </div>
+          <div class="stat-box">
+            <div style="font-size:11.5px;color:var(--ink-3);">留存原图</div>
+            <div class="stat-val">342</div>
+          </div>
+          <div class="stat-box">
+            <div style="font-size:11.5px;color:var(--ink-3);">AI 成功率</div>
+            <div class="stat-val" style="color:var(--green);">98.6%</div>
+          </div>
+          <div class="stat-box">
+            <div style="font-size:11.5px;color:var(--ink-3);">存储占用</div>
+            <div class="stat-val">618 MB</div>
+          </div>
+        </div>
+
+        <div class="admin-grid">
+          <div class="section-box">
+            <div style="font-size:14px;font-weight:600;">大模型服务配置</div>
+            <div class="model-row is-default">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-weight:600;color:var(--ink-1);">通义千问 Qwen2.5-VL-72B</span>
+                <span class="mode-pill ai">默认</span>
+              </div>
+              <div style="font-family:var(--mono);font-size:11px;color:var(--ink-2);">dashscope.aliyuncs.com/compatible-mode/v1</div>
+              <div style="display:flex;gap:8px;margin-top:2px;">
+                <button class="btn-secondary" style="padding:4px 9px;font-size:11px;">测试连通性</button>
+                <button class="btn-text">编辑</button>
+              </div>
+            </div>
+            <div class="model-row">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-weight:600;color:var(--ink-1);">本地 Ollama · Qwen2.5-VL-7B</span>
+                <span class="mode-pill">备用</span>
+              </div>
+              <div style="font-family:var(--mono);font-size:11px;color:var(--ink-3);">host.docker.internal:11434/v1</div>
+              <div style="display:flex;gap:8px;margin-top:2px;">
+                <button class="btn-secondary" style="padding:4px 9px;font-size:11px;">设为默认</button>
+                <button class="btn-text">测试</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <span style="font-size:14px;font-weight:600;">成员与邀请码</span>
+              <button class="btn-text" style="color:var(--accent-blue);">+ 新增成员</button>
+            </div>
+            <div class="todo-list" style="gap:6px;">
+              <div class="todo-item">
+                <div class="todo-left"><div class="avatar">A</div><span class="todo-name">alex</span></div>
+                <span class="mode-pill ai">管理员</span>
+              </div>
+              <div class="todo-item">
+                <div class="todo-left"><div class="avatar">L</div><span class="todo-name">linwei</span></div>
+                <span class="mode-pill">成员</span>
+              </div>
+              <div class="todo-item">
+                <div class="todo-left"><div class="avatar">C</div><span class="todo-name">chenyu</span></div>
+                <span class="mode-pill">成员</span>
+              </div>
+            </div>
+            <div style="margin-top:auto;padding:10px 12px;border-radius:9px;background:var(--bg-subtle);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-size:11px;color:var(--ink-3);">团队邀请码</div>
+                <div style="font-family:var(--mono);font-size:13px;font-weight:600;">FLY-TEAM-9A4K</div>
+              </div>
+              <button class="btn-secondary" style="padding:4px 10px;font-size:11.5px;">复制</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. 首次初始化 ==================== -->
+    <section class="screen" id="screen-setup">
+      <div class="center-stage">
+        <div class="clean-panel" style="max-width:400px;padding:28px;">
+          <div style="text-align:center;">
+            <div class="brand-mark" style="width:36px;height:36px;font-size:18px;border-radius:10px;margin:0 auto 12px;">F</div>
+            <h2 style="font-size:19px;font-weight:600;">欢迎使用 FlyTodo</h2>
+            <p style="font-size:12.5px;color:var(--ink-3);margin-top:4px;">创建首个管理员账户以完成初始化</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div>
+              <div class="field-label"><span>管理员用户名</span></div>
+              <input class="input" value="admin" />
+            </div>
+            <div>
+              <div class="field-label"><span>显示名称</span></div>
+              <input class="input" value="系统管理员" />
+            </div>
+            <div>
+              <div class="field-label"><span>密码</span></div>
+              <input class="input" type="password" value="••••••••••••" />
+            </div>
+          </div>
+          <button class="btn-primary" style="width:100%;padding:9px 14px;" onclick="switchView('workspace')">创建管理员并进入</button>
+          <p style="text-align:center;font-size:11px;color:var(--ink-3);">初始化后自动生成默认事件簿，并锁定此引导页</p>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    document.querySelectorAll('#themeSwitch .theme-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.themeSet === theme);
+    });
+    const sideBtn = document.getElementById('sideThemeBtn');
+    if (sideBtn) sideBtn.textContent = theme === 'dark' ? '☀' : '☾';
+  }
+
+  document.getElementById('themeSwitch').addEventListener('click', (e) => {
+    const btn = e.target.closest('.theme-btn');
+    if (btn) applyTheme(btn.dataset.themeSet);
+  });
+
+  document.getElementById('sideThemeBtn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    applyTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  function switchView(view) {
+    document.querySelectorAll('.screen').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.view-tab').forEach(btn => btn.classList.remove('active'));
+    const target = document.getElementById('screen-' + view);
+    if (target) target.classList.add('active');
+    const tab = document.querySelector('.view-tab[data-view="' + view + '"]');
+    if (tab) tab.classList.add('active');
+  }
+
+  document.getElementById('viewTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.view-tab');
+    if (btn) switchView(btn.dataset.view);
+  });
+
+  function toggleTodo(row) {
+    row.classList.toggle('done');
+    const chk = row.querySelector('.chk');
+    chk.textContent = row.classList.contains('done') ? '✓' : '';
+  }
+
+  function selectMode(card) {
+    document.querySelectorAll('#modePair .mode-option').forEach(c => c.classList.remove('selected'));
+    card.classList.add('selected');
+  }
+
+  document.getElementById('tagBar').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tag-btn');
+    if (!btn) return;
+    document.querySelectorAll('#tagBar .tag-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tag = btn.dataset.tag;
+    document.querySelectorAll('#eventFeed .event-block').forEach(el => {
+      el.style.display = (tag === 'all' || (el.dataset.tags || '').includes(tag)) ? 'flex' : 'none';
+    });
+  });
+
+  document.getElementById('subTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    document.querySelectorAll('#subTabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const isTodos = btn.dataset.sub === 'todos';
+    document.getElementById('eventFeed').style.display = isTodos ? 'none' : 'flex';
+    document.getElementById('todoBoard').style.display = isTodos ? 'block' : 'none';
+  });
+</script>
+</body>
+</html>

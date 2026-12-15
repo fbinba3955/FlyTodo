@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FlyTodo 品牌图标预览</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", sans-serif;
+    color: #111827;
+    -webkit-font-smoothing: antialiased;
+  }
+  .board {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .row-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .panel {
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    border: 1px solid #E5E7EB;
+  }
+  .panel.light {
+    background: linear-gradient(160deg, #FFFFFF 0%, #F3F5F9 100%);
+    color: #111827;
+  }
+  .panel.dark {
+    background: linear-gradient(160deg, #131720 0%, #0A0C11 100%);
+    border-color: #232834;
+    color: #F3F4F6;
+  }
+  .label {
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.55;
+    font-weight: 500;
+  }
+  .hero-icon {
+    width: 128px;
+    height: 128px;
+    filter: drop-shadow(0 16px 28px rgba(15, 23, 42, 0.22));
+  }
+  .panel.dark .hero-icon {
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+  }
+  .lockup {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .lockup-name {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .sizes-panel {
+    border-radius: 16px;
+    padding: 18px 22px;
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .sizes-list {
+    display: flex;
+    align-items: flex-end;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .sz-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .sz-item span {
+    font-size: 11px;
+    color: #6B7280;
+    font-family: ui-monospace, monospace;
+  }
+  .tab-mock {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    background: #F3F4F6;
+    border: 1px solid #E5E7EB;
+    font-size: 12px;
+    color: #374151;
+    font-weight: 500;
+  }
+  @media (max-width: 600px) {
+    .row-2 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="row-2">
+    <div class="panel light">
+      <div class="label">Light Surface · 浅色背景</div>
+      <img class="hero-icon" src="./flytodo-icon.svg" alt="FlyTodo Icon" />
+      <div class="lockup">
+        <img src="./flytodo-icon.svg" width="28" height="28" alt="" />
+        <span class="lockup-name">FlyTodo</span>
+      </div>
+    </div>
+
+    <div class="panel dark">
+      <div class="label">Dark Surface · 深色背景</div>
+      <img class="hero-icon" src="./flytodo-icon.svg" alt="FlyTodo Icon" />
+      <div class="lockup">
+        <img src="./flytodo-icon.svg" width="28" height="28" alt="" />
+        <span class="lockup-name">FlyTodo</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="sizes-panel">
+    <div class="sizes-list">
+      <div class="sz-item">
+        <img src="./flytodo-icon.svg" width="64" height="64" alt="" />
+        <span>64px</span>
+      </div>
+      <div class="sz-item">
+        <img src="./flytodo-icon.svg" width="40" height="40" alt="" />
+        <span>40px</span>
+      </div>
+      <div class="sz-item">
+        <img src="./flytodo-icon.svg" width="24" height="24" alt="" />
+        <span>24px</span>
+      </div>
+      <div class="sz-item">
+        <img src="./flytodo-icon.svg" width="16" height="16" alt="" />
+        <span>16px</span>
+      </div>
+    </div>
+
+    <div class="tab-mock">
+      <img src="./flytodo-icon.svg" width="16" height="16" alt="" />
+      <span>FlyTodo · Q4 版本发版</span>
+      <span style="opacity:0.4;margin-left:6px;">×</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

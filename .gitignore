@@ -1,0 +1,43 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Local secrets & runtime data (NEVER commit)
+.env
+.env.local
+.env.*.local
+docker/.env
+docker/data/
+docker/backups/
+docker/backend/data/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Node / Nuxt
+node_modules/
+.nuxt/
+.output/
+dist
+dist/
+.nitro/
+.cache/
+*.log
+
+# Mobile (Phase 2: Android / HarmonyOS)
+android/.gradle/
+android/local.properties
+android/**/build/
+harmonyos/.hvigor/
+harmonyos/oh_modules/
+harmonyos/**/build/

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <!-- 深海午夜蓝黑基底 -->
+    <radialGradient id="bgGrad" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(168 104) rotate(50) scale(490 470)">
+      <stop offset="0%" stop-color="#1E2C45"/>
+      <stop offset="56%" stop-color="#111A2B"/>
+      <stop offset="100%" stop-color="#090E18"/>
+    </radialGradient>
+
+    <!-- 玻璃内边缘微光 -->
+    <linearGradient id="rimGrad" x1="72" y1="24" x2="440" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F7FF" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#7DD3FC" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <!-- Todo 开口圆角复选框：清透冷银白 → 天青 → 蔚蓝 -->
+    <linearGradient id="boxGrad" x1="96" y1="104" x2="380" y2="408" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FAFF" stop-opacity="0.92"/>
+      <stop offset="55%" stop-color="#9BE3FF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#4A90FF" stop-opacity="0.82"/>
+    </linearGradient>
+
+    <!-- 复选框内部微透玻璃底 -->
+    <linearGradient id="boxFill" x1="108" y1="108" x2="396" y2="396" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93E5FF" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0.03"/>
+    </linearGradient>
+
+    <!-- 极光冰白 → 天青 → 蔚蓝渐变 -->
+    <linearGradient id="birdGrad" x1="154" y1="172" x2="412" y2="352" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7FEFF"/>
+      <stop offset="42%" stop-color="#8CEBFF"/>
+      <stop offset="100%" stop-color="#488EFF"/>
+    </linearGradient>
+
+    <!-- 柔和立体悬浮阴影 -->
+    <filter id="liftShadow" x="-16%" y="-16%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#030712" flood-opacity="0.50"/>
+    </filter>
+  </defs>
+
+  <!-- 圆角方标底板 -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bgGrad)"/>
+  <rect x="19" y="19" width="474" height="474" rx="109" stroke="url(#rimGrad)" stroke-width="5"/>
+
+  <!-- 复选框内微透玻璃底 -->
+  <rect x="106" y="112" width="280" height="288" rx="64" fill="url(#boxFill)"/>
+
+  <!-- 保持 Todo 右上开口圆角选框 -->
+  <path
+    d="M298 114
+       H170
+       C134.654 114 106 142.654 106 178
+       V336
+       C106 371.346 134.654 400 170 400
+       H324
+       C359.346 400 388 371.346 388 336
+       V268"
+    stroke="url(#boxGrad)"
+    stroke-width="34"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- 选框内：展翼飞鸟剪影（饱满居中，四面留白均衡） -->
+  <g filter="url(#liftShadow)" transform="translate(-32, -148) rotate(-10 256 256) scale(1.42)">
+    <path
+      d="M132 224
+         C142 252, 174 264, 206 258
+         C234 253, 252 238, 269 224
+         C281 214, 294 211, 307 214
+         C317 216, 326 221, 337 227
+         C327 231, 319 235, 313 242
+         C307 249, 304 262, 299 276
+         C291 300, 275 318, 250 331
+         C227 343, 198 349, 171 348
+         C195 338, 214 320, 226 297
+         C202 299, 176 294, 156 280
+         C143 271, 134 258, 132 246
+         Z"
+      fill="url(#birdGrad)"
+    />
+  </g>
+</svg>
