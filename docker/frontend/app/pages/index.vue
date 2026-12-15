@@ -288,6 +288,14 @@
                     {{ ev.is_archived ? '取消归档' : '✓ 搞定' }}
                   </button>
                   <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    :disabled="convertingIds.has(ev.id)"
+                    @click="convertEventToNote(ev)"
+                  >
+                    {{ convertingIds.has(ev.id) ? '转化中...' : '转化为笔记' }}
+                  </button>
+                  <button
                     v-if="!ev.is_archived && (ev.ai_status === 'none' || ev.ai_status === 'failed')"
                     type="button"
                     class="btn-text accent"
@@ -299,6 +307,13 @@
                   <NuxtLink :to="`/events/${ev.id}`" class="btn-text">
                     打开
                   </NuxtLink>
+                  <button
+                    type="button"
+                    class="btn-text danger"
+                    @click="openDeleteEventModal(ev)"
+                  >
+                    删除
+                  </button>
                 </div>
               </div>
 
@@ -318,12 +333,12 @@
               <!-- 音频附件列表 -->
               <EventAudioList v-if="ev.audios && ev.audios.length > 0" :audios="ev.audios" :compact="true" />
 
-              <!-- AI 总结 / 简介 / 错误信息 -->
-              <div v-if="ev.ai_summary" class="summary-text">
-                {{ ev.ai_summary }}
+              <!-- 列表项正文：有 AI 总结展示简洁摘要，原样保存/无总结展示正文内容（支持 Markdown） -->
+              <div v-if="getEventListBrief(ev)" class="brief-text">
+                {{ getEventListBrief(ev) }}
               </div>
-              <div v-else-if="ev.note" class="summary-text muted">
-                简介：{{ ev.note }}
+              <div v-else-if="ev.note" class="summary-card muted">
+                <MarkdownView :content="ev.note" :compact="true" />
               </div>
               <div v-if="ev.ai_status === 'failed' && ev.ai_error" class="ai-error-note">
                 AI 解析失败：{{ ev.ai_error }}
@@ -380,6 +395,40 @@
         :images="lightboxImages"
         :initial-index="lightboxIndex"
       />
+
+      <!-- 删除事件确认弹窗 -->
+      <Teleport to="body">
+        <div v-if="pendingDeleteEvent" class="modal-backdrop" @click.self="pendingDeleteEvent = null">
+          <div class="modal-card modal-sm">
+            <div class="modal-header">
+              <h3 class="modal-title">删除事件「{{ getEventDisplayTitle(pendingDeleteEvent) }}」</h3>
+              <button type="button" class="btn-text" @click="pendingDeleteEvent = null">关闭</button>
+            </div>
+            <div class="modal-body">
+              <p class="delete-warn">
+                删除后，该事件关联的原始图片与音频将一并从存储清理且不可恢复。
+              </p>
+              <label v-if="pendingDeleteEvent.todos.length > 0" class="delete-checkbox-row">
+                <input v-model="deleteEventTodos" type="checkbox">
+                <span>同时删除关联的 {{ pendingDeleteEvent.todos.length }} 条待办事项</span>
+              </label>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn-secondary" @click="pendingDeleteEvent = null">
+                取消
+              </button>
+              <button
+                type="button"
+                class="btn-danger"
+                :disabled="deletingEvent"
+                @click="confirmDeleteEvent"
+              >
+                {{ deletingEvent ? '删除中...' : '确认删除' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Teleport>
     </template>
   </AppShell>
 </template>
@@ -460,6 +509,10 @@ const eventArchiveFilter = ref<'active' | 'archived'>('active')
 const eventSearch = ref('')
 const analyzingIds = ref<Set<string>>(new Set())
 const archivingIds = ref<Set<string>>(new Set())
+const convertingIds = ref<Set<string>>(new Set())
+const pendingDeleteEvent = ref<EventItem | null>(null)
+const deleteEventTodos = ref(true)
+const deletingEvent = ref(false)
 
 // 快速新增文字待办
 const quickTodo = reactive<{
@@ -532,6 +585,29 @@ const getEventDisplayTitle = (ev: EventItem): string => {
     return firstLine.length > 36 ? `${firstLine.slice(0, 36)}…` : firstLine
   }
   return `事件记录 · ${formatRelativeTime(ev.created_at)}`
+}
+
+const getEventListBrief = (ev: EventItem): string => {
+  if (ev.ai_brief?.trim()) return ev.ai_brief.trim()
+  if (!ev.ai_summary?.trim()) return ''
+  const lines = ev.ai_summary.replace(/\r\n?/g, '\n').split('\n').map(l => l.trim())
+  const picked: string[] = []
+  for (const line of lines) {
+    if (!line || line.startsWith('#') || line.startsWith('```') || line.startsWith('|') || /^[-*_]{3,}$/.test(line)) {
+      if (picked.length) break
+      continue
+    }
+    const clean = line
+      .replace(/^[-*•>]\s+/, '')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+      .replace(/[`*_~]+/g, '')
+      .trim()
+    if (!clean) continue
+    picked.push(clean)
+    if (picked.join(' ').length >= 90 || picked.length >= 2) break
+  }
+  const text = picked.join(' ').trim()
+  return text.length > 120 ? `${text.slice(0, 119)}…` : text
 }
 
 const aiStatusText = (ev: EventItem): string => {
@@ -697,6 +773,65 @@ const changeEventFilter = (val: string) => {
 const changeArchiveFilter = (val: 'active' | 'archived') => {
   eventArchiveFilter.value = val
   loadEvents(1)
+}
+
+const openDeleteEventModal = (ev: EventItem) => {
+  pendingDeleteEvent.value = ev
+  deleteEventTodos.value = true
+}
+
+const confirmDeleteEvent = async () => {
+  const target = pendingDeleteEvent.value
+  if (!target || deletingEvent.value) return
+  deletingEvent.value = true
+  try {
+    await apiFetch(`/api/v1/events/${target.id}`, {
+      method: 'DELETE',
+      query: { delete_todos: deleteEventTodos.value },
+    })
+    events.value = events.value.filter((item) => item.id !== target.id)
+    eventsTotal.value = Math.max(0, eventsTotal.value - 1)
+    if (eventArchiveFilter.value === 'active' && typeof viewCounts.all === 'number') {
+      viewCounts.all = Math.max(0, viewCounts.all - 1)
+    }
+    pendingDeleteEvent.value = null
+    toast.success('事件已删除')
+    await Promise.allSettled([loadCounts(), refreshBooks()])
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : '删除事件失败')
+  } finally {
+    deletingEvent.value = false
+  }
+}
+
+const convertEventToNote = async (ev: EventItem) => {
+  if (convertingIds.value.has(ev.id)) return
+  const next = new Set(convertingIds.value)
+  next.add(ev.id)
+  convertingIds.value = next
+  const todoCount = ev.todos.length
+  try {
+    await apiFetch<EventItem>(`/api/v1/events/${ev.id}/convert-to-note`, {
+      method: 'POST',
+    })
+    events.value = events.value.filter((item) => item.id !== ev.id)
+    eventsTotal.value = Math.max(0, eventsTotal.value - 1)
+    if (eventArchiveFilter.value === 'active' && typeof viewCounts.all === 'number') {
+      viewCounts.all = Math.max(0, viewCounts.all - 1)
+    }
+    await Promise.allSettled([loadCounts(), refreshBooks()])
+    toast.success(
+      todoCount > 0
+        ? `已转化为笔记，${todoCount} 条待办已转为普通记录`
+        : '已转化为笔记',
+    )
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : '转化为笔记失败')
+  } finally {
+    const cleaned = new Set(convertingIds.value)
+    cleaned.delete(ev.id)
+    convertingIds.value = cleaned
+  }
 }
 
 const toggleEventArchive = async (ev: EventItem) => {
@@ -1072,13 +1207,33 @@ onUnmounted(() => {
   padding-top: 12px;
 }
 
+.delete-warn {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.delete-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-1);
+  cursor: pointer;
+}
+
 @media (max-width: 720px) {
+  .workspace-wrap {
+    gap: 14px;
+  }
+
   .paste-tip {
     display: none;
   }
 
   .quick-todo-bar {
     grid-template-columns: 1fr 1fr;
+    padding: 10px;
   }
 
   .quick-title-input {
@@ -1086,12 +1241,61 @@ onUnmounted(() => {
     order: -1;
   }
 
+  .quick-todo-bar button[type="submit"] {
+    grid-column: 1 / -1;
+  }
+
+  .filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .filter-bar .tag-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .filter-bar .tag-list::-webkit-scrollbar {
+    display: none;
+  }
+
   .search-wrap {
     width: 100%;
   }
 
+  .workspace-todo-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+  }
+
+  .workspace-todo-row:last-child {
+    border-bottom: none;
+  }
+
+  .todo-right-actions {
+    justify-content: flex-end;
+    padding-left: 28px;
+  }
+
   .row-delete-btn {
     opacity: 1;
+  }
+
+  .event-top-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+    flex-wrap: wrap;
   }
 }
 </style>

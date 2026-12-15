@@ -29,23 +29,28 @@ docker/
 
 无需手动配置数据库或 `.env`：首次启动会自动在 `/data/.secret_key` 生成并持久化加密密钥，SQLite 数据库（`flytodo.db`）和全部原图/缩略图/音频（`uploads/`）均存储在 `/data` 目录中。
 
+### 直接使用 Docker Hub 镜像（支持 `linux/amd64` 与 `linux/arm64`）
+
+```bash
+docker run -d \
+  --name flytodo \
+  -p 8080:80 \
+  -v ./data:/data \
+  --restart unless-stopped \
+  fbinba3955/flytodo:latest
+```
+
+### 源码构建（Docker Compose 双容器）
+
 ```bash
 cd docker
 docker compose up -d --build
 ```
 
-也支持单镜像 `docker run` 一条命令运行：
-
-```bash
-cd docker
-docker build -t flytodo .
-docker run -d --name flytodo -p 8080:80 -v ./data:/data flytodo
-```
-
-启动完成后访问 `http://localhost:8080`（端口可在 `.env` 中通过 `APP_PORT` 修改）：
+启动完成后访问 `http://localhost:8080`（端口可通过 `APP_PORT=18080` 或 `-p 18080:80` 任意映射）：
 1. 首次访问会自动进入 `/setup` 初始化向导，创建首个超级管理员账户（并自动初始化不可删除的“默认事件簿”）。
-2. 可在向导第 2 步或进入管理后台 `/admin` 配置 OpenAI 兼容多模态视觉大模型（如通义千问 VL、GPT-4o、智谱 GLM-4V、本地 Ollama）并点击“测试视觉连通性”。
-3. 配置可用默认模型后，提交事件（1~9 张图片 + 简介）默认选中“大模型分析保存”，也可随时切换为“原样保存”。
+2. 可在向导第 2 步或进入管理后台 `/admin` 配置 OpenAI 兼容全模态大模型（推荐使用支持图片 + 音频 + 文字的 `qwen3.8-omni-flash`）并测试连通性。
+3. 配置可用默认模型后，提交事件（文字 / 图片 / 音频）默认启用“AI 分析保存”，也可随时切换“原样保存”，并支持将事件一键「转化为笔记」。
 
 ## 数据持久化与备份
 

@@ -1,9 +1,9 @@
 # FlyTodo 单镜像 All-in-One Dockerfile（适合 docker run 一条命令部署，仅需挂载 /data）
-# 构建方式：cd docker && docker build -t flytodo .
-# 运行方式：docker run -d --name flytodo -p 8080:80 -v ./data:/data flytodo
+# 构建方式：cd docker && docker build -t fbinba3955/flytodo .
+# 运行方式：docker run -d --name flytodo -p 8080:80 -v ./data:/data --restart unless-stopped fbinba3955/flytodo:latest
 
-# Stage 1: 构建 Nuxt 4 静态前端
-FROM node:24-alpine AS frontend-builder
+# Stage 1: 构建 Nuxt 4 静态前端（纯静态产物，在宿主机原生架构构建一次复用给多架构目标）
+FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend-builder
 WORKDIR /src
 RUN corepack enable && corepack prepare pnpm@10.14.0 --activate
 COPY frontend/package.json frontend/pnpm-lock.yaml* ./
@@ -14,6 +14,11 @@ RUN pnpm generate
 
 # Stage 2: 合并 FastAPI 后端 + Nginx 网关
 FROM python:3.12-slim
+
+LABEL org.opencontainers.image.title="FlyTodo" \
+      org.opencontainers.image.description="Self-hosted multimodal TODO & Event Notebook powered by AI and SQLite" \
+      org.opencontainers.image.source="https://github.com/fbinba3955/FlyTodo" \
+      org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -40,8 +45,9 @@ COPY backend/migrations /app/migrations
 COPY --from=frontend-builder /src/.output/public /usr/share/nginx/html
 COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 
-# 单容器模式下 Nginx 反代到本机 127.0.0.1:8000
+# 单容器模式下 Nginx 反代到本机 127.0.0.1:8000，并校验配置
 RUN sed -i 's|http://backend:8000|http://127.0.0.1:8000|g' /etc/nginx/conf.d/default.conf \
+    && nginx -t \
     && mkdir -p /data
 
 VOLUME ["/data"]

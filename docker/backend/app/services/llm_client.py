@@ -18,25 +18,37 @@ from PIL import Image, ImageDraw
 
 logger = logging.getLogger("flytodo.llm")
 
-DEFAULT_SYSTEM_PROMPT = """你是 FlyTodo 的多模态事件理解与待办提取助手。
-你的任务是综合分析用户提交的全部图片（如聊天截图、会议白板、活动海报、票据、行程单、文档拍照等）以及文字简介，提炼出结构化的事件摘要、精准标签和可执行待办事项。
+DEFAULT_SYSTEM_PROMPT = """你是 FlyTodo 的多模态事件理解、关键信息提取与待办整理助手。
+你的任务是综合分析用户提交的全部图片（如聊天截图、会议白板、活动海报、票据、行程单、邮件/通知截图、账号凭证、账单等）、音频（如会议录音、语音备忘、口述安排、语音消息等）以及文字简介，提炼出结构化的 Markdown 笔记总结（含关键信息提取）、精准标签和独立可执行的待办事项。
 
 请严格遵守以下规则：
 1. 标题（title）：简明扼要概括核心事件，不超过 30 个汉字（上限 120 字符）。
-2. 摘要（summary）：忠实提取图片与文字中的关键信息（人物、时间、地点、金额、重要结论、关键要求等），条理清晰，不要编造图中不存在的内容。
-3. 标签（tags）：
+2. 简洁总结（brief）：用 1~2 句话（不超过 70 个汉字）高度概括本事件的核心结论与最关键信息，用于在事件列表项上快速浏览；必须是自然流畅的纯文本，不要使用 Markdown 标题/列表符号，也不要写“该图片展示了”等套话。
+3. 详细总结与关键信息（summary）：用于事件详情页展示，必须使用清晰、结构化的 **Markdown 格式** 组织（用 \\n 换行），禁止写成一整段密密麻麻的纯文本！包含两部分：
+   - 第一段用 1~2 句话简洁概括核心背景或结论；
+   - 随后使用 `### 关键信息` + 无序列表（`- **字段**：内容`）按条目提取图片与文字中所有有价值的客观关键信息，重点覆盖（仅提取实际出现的内容，未出现不要编造也不要写“无”）：
+     - **时间 / 日期**（起止时间、截止节点、会议时间等）
+     - **地点 / 会议室 / 链接**（线下地址、线上会议号或网址）
+     - **事件 / 主题 / 关键决议**（核心事项、方案结论）
+     - **任务背景 / 负责人 / 参与人**（涉及人物、团队、机构）
+     - **账号 / 邮箱 / 电话 / 联系方式**（账号、用户名、邮箱、手机号、群名等建议用反引号 `` ` `` 包裹方便识别复制）
+     - **金额 / 数量 / 单号 / 验证码**（订单号、快递单号、发票金额、项目编号等）
+     - 若存在多条明细或对比数据，可使用 Markdown 表格整齐呈现；
+   - **重要**：不要在 `brief` 或 `summary` 中重复罗列待办清单，所有需要用户执行的待办事项必须独立放入 `todos` 数组。
+4. 标签（tags）：
    - 必须优先从【当前事件簿已有标签】中挑选 1~4 个最贴切的标签，保持名称与已有标签完全一致；
    - 仅当已有标签完全无法概括本事件核心主题时，才允许补充最多 2 个简短、通用的中文新标签（不要带 # 号，不超过 12 个字）。
-4. 待办事项（todos）：
-   - 提取明确需要用户跟进、处理、缴费、回复、参会或准备的行动项；若事件纯属记录/备忘且无行动项，可返回空数组 []；
+5. 待办事项（todos，独立可操作）：
+   - 提取明确需要用户跟进、处理、缴费、回复、参会、登录配置或准备的行动项；若事件纯属记录/备忘且无行动项，可返回空数组 []；
    - 每条待办包含 title（简洁动词开头）、description（补充上下文与细节）、priority（low / medium / high）与 due_at（ISO-8601 带时区偏移时间，无明确截止时间时为 null）；
    - 结合【当前时间与时区】，将图片或文字中的相对时间（如“明天下午3点”“本周五前”“下周一”）准确换算为带时区偏移的 ISO-8601 格式（例如 2026-05-01T15:00:00+08:00）。
-5. 输出格式：只输出一个合法的 JSON 对象，不要包含任何 Markdown 解释文字或额外前缀/后缀。
+6. 输出格式：只输出一个合法的 JSON 对象，不要包含任何额外前缀/后缀。
 
 严格 JSON 结构如下：
 {
   "title": "事件标题",
-  "summary": "结构化事件摘要",
+  "brief": "已确认 5 月 1 日 15:00 在 B204 会议室开展 Q2 联调评审，测试账号与运维邮箱已同步。",
+  "summary": "已确认项目测试环境交付与对接安排。\\n\\n### 关键信息\\n- **时间**：2026-05-01 15:00\\n- **地点**：3 号楼 B204 会议室\\n- **事件**：Q2 版本联调评审\\n- **账号**：`dev_tester01`\\n- **邮箱**：`ops@example.com`",
   "tags": ["标签1", "标签2"],
   "todos": [
     {
@@ -65,6 +77,7 @@ class LlmTodoDraft:
 @dataclass
 class LlmAnalysisResult:
     title: str = ""
+    brief: str = ""
     summary: str = ""
     tags: list[str] = field(default_factory=list)
     todos: list[LlmTodoDraft] = field(default_factory=list)
@@ -130,8 +143,10 @@ def build_system_prompt(
         f"当前时间：{current_dt.isoformat(timespec='seconds')}（{weekday_label}）\n"
         f"用户时区：{tz_label}\n"
         f"{tag_instruction}\n"
-        "再次强调：仅输出严格合法的 JSON 对象，键名限定为 title、summary、tags、todos，"
-        "不要输出 Markdown 代码块标记以外的任何解释性文本。"
+        "brief 字段请输出 1~2 句不超过 70 字的纯文本简洁总结（供列表项浏览）；"
+        "summary 字段请使用结构化 Markdown 格式呈现核心结论与关键信息提取（如时间、地点、事件、账号、邮箱、金额、单号等，切忌一坨纯文本；不要重复罗列待办，待办单独放 todos 数组）。\n"
+        "再次强调：仅输出严格合法的 JSON 对象，键名限定为 title、brief、summary、tags、todos，"
+        "不要输出 JSON 以外的解释性文本。"
     )
     return base_prompt + dynamic_context
 
@@ -271,6 +286,36 @@ def _normalize_tags(raw_tags: Any) -> list[str]:
     return result
 
 
+def _strip_markdown_inline(text: str) -> str:
+    cleaned = re.sub(r"\[([^\]]+)\]\(([^)]+)\)", r"\1", text)
+    cleaned = re.sub(r"[`*_~]+", "", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _derive_brief_from_summary(summary: str) -> str:
+    """当自定义模型未返回 brief 字段时，从 Markdown summary 首段安全提取简洁总结。"""
+    if not summary:
+        return ""
+    lines = [line.strip() for line in summary.replace("\r\n", "\n").split("\n")]
+    picked: list[str] = []
+    for line in lines:
+        if not line or line.startswith("#") or line.startswith("```") or line.startswith("|") or re.match(r"^[-*_]{3,}$", line):
+            if picked:
+                break
+            continue
+        cleaned = re.sub(r"^[-*•>]\s+", "", line)
+        cleaned = _strip_markdown_inline(cleaned)
+        if not cleaned:
+            continue
+        picked.append(cleaned)
+        if sum(len(p) for p in picked) >= 90 or len(picked) >= 2:
+            break
+    joined = " ".join(picked).strip()
+    if len(joined) > 120:
+        return joined[:119].rstrip() + "…"
+    return joined
+
+
 def parse_llm_analysis_json(raw_text: str, user_timezone: str) -> LlmAnalysisResult:
     """将大模型原始文本容错解析为强类型 LlmAnalysisResult。"""
     tz, _ = _resolve_timezone(user_timezone)
@@ -278,6 +323,8 @@ def parse_llm_analysis_json(raw_text: str, user_timezone: str) -> LlmAnalysisRes
 
     title = str(data.get("title") or "").strip()[:120]
     summary = str(data.get("summary") or "").strip()[:5000]
+    raw_brief = str(data.get("brief") or "").strip()
+    brief = _strip_markdown_inline(raw_brief)[:300] if raw_brief else _derive_brief_from_summary(summary)
     tags = _normalize_tags(data.get("tags"))
 
     todos: list[LlmTodoDraft] = []
@@ -303,11 +350,101 @@ def parse_llm_analysis_json(raw_text: str, user_timezone: str) -> LlmAnalysisRes
 
     return LlmAnalysisResult(
         title=title,
+        brief=brief,
         summary=summary,
         tags=tags,
         todos=todos,
         raw_response=raw_text,
     )
+
+
+def _build_user_content_parts(
+    text_lines: list[str],
+    images: list[tuple[str, str]] | None,
+    audios: list[tuple[str, str, str]] | None,
+    *,
+    audio_as_data_uri: bool,
+) -> list[dict[str, Any]]:
+    parts: list[dict[str, Any]] = [{"type": "text", "text": "\n\n".join(text_lines)}]
+
+    for mime_type, b64_data in images or []:
+        parts.append(
+            {
+                "type": "image_url",
+                "image_url": {
+                    "url": f"data:{mime_type};base64,{b64_data}",
+                },
+            }
+        )
+
+    for audio_format, mime_type, b64_data in audios or []:
+        data_val = f"data:{mime_type};base64,{b64_data}" if audio_as_data_uri else b64_data
+        parts.append(
+            {
+                "type": "input_audio",
+                "input_audio": {
+                    "data": data_val,
+                    "format": audio_format,
+                },
+            }
+        )
+
+    return parts
+
+
+async def _post_chat_completion(
+    client: httpx.AsyncClient,
+    endpoint: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+) -> tuple[int, str, int, str]:
+    """发送非流式或流式 chat/completions 请求，返回 (status_code, raw_text, tokens_used, error_detail)。"""
+    if not payload.get("stream"):
+        resp = await client.post(endpoint, headers=headers, json=payload)
+        if resp.status_code >= 400:
+            return resp.status_code, "", 0, resp.text.strip()[:500]
+        try:
+            body = resp.json()
+        except ValueError as exc:
+            raise RuntimeError(f"大模型返回了非 JSON 响应: {resp.text[:300]}") from exc
+        raw_text, tokens_used = _extract_text_from_response(body)
+        return resp.status_code, raw_text, tokens_used, ""
+
+    # 流式模式（兼容部分强制要求 stream=true 的 Omni 音频模型）
+    chunks: list[str] = []
+    tokens_used = 0
+    async with client.stream("POST", endpoint, headers=headers, json=payload) as resp:
+        if resp.status_code >= 400:
+            err_bytes = await resp.aread()
+            return resp.status_code, "", 0, err_bytes.decode("utf-8", errors="replace").strip()[:500]
+
+        async for line in resp.aiter_lines():
+            trimmed = line.strip()
+            if not trimmed or not trimmed.startswith("data:"):
+                continue
+            data_str = trimmed[5:].strip()
+            if data_str == "[DONE]":
+                break
+            try:
+                evt = json.loads(data_str)
+            except json.JSONDecodeError:
+                continue
+            usage = evt.get("usage")
+            if isinstance(usage, dict):
+                tokens_used = int(usage.get("total_tokens") or tokens_used)
+            choices = evt.get("choices") or []
+            if not choices or not isinstance(choices, list):
+                continue
+            delta = (choices[0] or {}).get("delta") or {}
+            content = delta.get("content")
+            if isinstance(content, str):
+                chunks.append(content)
+            elif isinstance(content, list):
+                for item in content:
+                    if isinstance(item, dict) and isinstance(item.get("text"), str):
+                        chunks.append(item["text"])
+
+    return 200, "".join(chunks), tokens_used, ""
 
 
 async def analyze_event_with_llm(
@@ -318,12 +455,13 @@ async def analyze_event_with_llm(
     timeout_seconds: int = 60,
     system_prompt: str = "",
     images: list[tuple[str, str]] | None = None,
+    audios: list[tuple[str, str, str]] | None = None,
     note: str = "",
     existing_title: str = "",
     existing_tags: list[str] | None = None,
     user_timezone: str = "Asia/Shanghai",
 ) -> LlmAnalysisResult:
-    """调用 OpenAI Vision 兼容接口分析事件图片与简介。"""
+    """调用 OpenAI 多模态兼容接口分析事件图片、音频与文字简介。"""
     endpoint = normalize_chat_completions_url(base_url)
     headers = _build_headers(api_key)
     full_system_prompt = build_system_prompt(
@@ -332,43 +470,102 @@ async def analyze_event_with_llm(
         existing_tags=existing_tags,
     )
 
-    user_parts: list[dict[str, Any]] = []
     text_lines: list[str] = []
     if existing_title.strip():
         text_lines.append(f"用户预设标题：{existing_title.strip()}")
     if note.strip():
-        text_lines.append(f"用户文字简介：\n{note.strip()}")
+        text_lines.append(f"用户文字内容：\n{note.strip()}")
+
+    media_hints: list[str] = []
     if images:
-        text_lines.append(f"附带图片数量：{len(images)} 张，请综合全部图片与文字内容输出 JSON 结果。")
-    else:
-        text_lines.append("本次提交仅包含文字内容（无图片），请根据文字内容输出 JSON 结果。")
+        media_hints.append(f"{len(images)} 张图片")
+    if audios:
+        media_hints.append(f"{len(audios)} 段音频")
 
-    user_parts.append({"type": "text", "text": "\n\n".join(text_lines)})
-
-    for mime_type, b64_data in images or []:
-        user_parts.append(
-            {
-                "type": "image_url",
-                "image_url": {
-                    "url": f"data:{mime_type};base64,{b64_data}",
-                },
-            }
+    if media_hints:
+        text_lines.append(
+            f"附带多模态附件：{'、'.join(media_hints)}，请综合分析全部图片、听取全部音频语音内容并结合文字输出 JSON 结果。"
         )
+    else:
+        text_lines.append("本次提交仅包含文字内容（无图片和音频），请根据文字内容输出 JSON 结果。")
 
-    payload: dict[str, Any] = {
-        "model": model_name,
-        "messages": [
-            {"role": "system", "content": full_system_prompt},
-            {"role": "user", "content": user_parts},
-        ],
-        "temperature": 0.2,
-    }
+    endpoint_lower = endpoint.lower()
+    prefer_data_uri = "aliyuncs.com" in endpoint_lower or "dashscope" in endpoint_lower
+
+    def make_payload(
+        *,
+        include_audios: bool,
+        audio_as_data_uri: bool,
+        stream: bool = False,
+    ) -> dict[str, Any]:
+        parts = _build_user_content_parts(
+            text_lines=text_lines,
+            images=images,
+            audios=audios if include_audios else None,
+            audio_as_data_uri=audio_as_data_uri,
+        )
+        body: dict[str, Any] = {
+            "model": model_name,
+            "messages": [
+                {"role": "system", "content": full_system_prompt},
+                {"role": "user", "content": parts},
+            ],
+            "temperature": 0.2,
+        }
+        if stream:
+            body["stream"] = True
+            body["stream_options"] = {"include_usage": True}
+        return body
 
     started = time.monotonic()
     timeout = httpx.Timeout(float(max(10, timeout_seconds)), connect=15.0)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await client.post(endpoint, headers=headers, json=payload)
+            audio_mode = prefer_data_uri
+            stream_mode = False
+            status_code, raw_text, tokens_used, err_detail = await _post_chat_completion(
+                client,
+                endpoint,
+                headers,
+                make_payload(include_audios=bool(audios), audio_as_data_uri=audio_mode, stream=stream_mode),
+            )
+
+            # 兼容某些强制要求 stream=true 的 Omni 音频模型
+            if status_code in (400, 422) and "stream" in err_detail.lower():
+                logger.info("大模型要求流式输出，自动切换 stream=true 重试")
+                stream_mode = True
+                status_code, raw_text, tokens_used, err_detail = await _post_chat_completion(
+                    client,
+                    endpoint,
+                    headers,
+                    make_payload(include_audios=bool(audios), audio_as_data_uri=audio_mode, stream=stream_mode),
+                )
+
+            # 兼容不同服务商对 input_audio.data（Data URI vs 纯 Base64）的差异
+            if status_code in (400, 422) and audios:
+                logger.info(
+                    "音频多模态请求返回 HTTP %s，自动切换 input_audio 编码模式重试 (data_uri=%s -> %s)",
+                    status_code,
+                    audio_mode,
+                    not audio_mode,
+                )
+                audio_mode = not audio_mode
+                status_code, raw_text, tokens_used, err_detail = await _post_chat_completion(
+                    client,
+                    endpoint,
+                    headers,
+                    make_payload(include_audios=True, audio_as_data_uri=audio_mode, stream=stream_mode),
+                )
+
+                # 若再次要求 stream=true，再兼容一次
+                if status_code in (400, 422) and not stream_mode and "stream" in err_detail.lower():
+                    stream_mode = True
+                    status_code, raw_text, tokens_used, err_detail = await _post_chat_completion(
+                        client,
+                        endpoint,
+                        headers,
+                        make_payload(include_audios=True, audio_as_data_uri=audio_mode, stream=stream_mode),
+                    )
     except httpx.TimeoutException as exc:
         raise RuntimeError(f"大模型请求超时（>{timeout_seconds}秒）") from exc
     except httpx.HTTPError as exc:
@@ -376,16 +573,9 @@ async def analyze_event_with_llm(
 
     duration_ms = int((time.monotonic() - started) * 1000)
 
-    if resp.status_code >= 400:
-        detail = resp.text.strip()[:400]
-        raise RuntimeError(f"大模型接口返回错误 HTTP {resp.status_code}: {detail}")
+    if status_code >= 400:
+        raise RuntimeError(f"大模型接口返回错误 HTTP {status_code}: {err_detail}")
 
-    try:
-        body = resp.json()
-    except ValueError as exc:
-        raise RuntimeError(f"大模型返回了非 JSON 响应: {resp.text[:300]}") from exc
-
-    raw_text, tokens_used = _extract_text_from_response(body)
     result = parse_llm_analysis_json(raw_text, user_timezone=user_timezone)
     result.tokens_used = tokens_used
     result.duration_ms = duration_ms

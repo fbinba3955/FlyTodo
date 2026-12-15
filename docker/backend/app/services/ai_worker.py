@@ -16,7 +16,7 @@ from app.config import settings
 from app.database import Database, SqliteConnection, dt_to_iso, utc_now_iso
 from app.security import decrypt_secret
 from app.services.llm_client import analyze_event_with_llm
-from app.services.storage import encode_image_for_llm
+from app.services.storage import encode_audio_for_llm, encode_image_for_llm
 
 logger = logging.getLogger("flytodo.ai_worker")
 
@@ -364,7 +364,7 @@ class AiWorkerManager:
 
                     audio_rows = await conn.fetch(
                         """
-                        SELECT original_filename
+                        SELECT id, original_path, mime_type, original_filename
                         FROM event_audios
                         WHERE event_id = ?
                         ORDER BY sort_order ASC, created_at ASC
@@ -397,7 +397,7 @@ class AiWorkerManager:
                     },
                 )
 
-                # 在线程池中读取并编码图片，避免阻塞事件循环
+                # 在线程池中读取并编码图片与音频，避免阻塞事件循环
                 encoded_images: list[tuple[str, str]] = []
                 max_edge = int(provider["max_image_edge"] or 1536)
                 for img_row in image_rows:
@@ -408,6 +408,26 @@ class AiWorkerManager:
                     )
                     encoded_images.append(encoded)
 
+                encoded_audios: list[tuple[str, str, str]] = []
+                skipped_audio_names: list[str] = []
+                for aud_row in audio_rows:
+                    try:
+                        encoded_audio = await asyncio.to_thread(
+                            encode_audio_for_llm,
+                            aud_row["original_path"],
+                            aud_row["mime_type"] or "",
+                            aud_row["original_filename"] or "",
+                        )
+                        encoded_audios.append(encoded_audio)
+                    except Exception as aud_exc:
+                        logger.warning(
+                            "编码事件音频失败，已跳过 audio_id=%s: %s",
+                            aud_row["id"],
+                            aud_exc,
+                        )
+                        if aud_row["original_filename"]:
+                            skipped_audio_names.append(aud_row["original_filename"])
+
                 api_key = decrypt_secret(settings.app_secret_key, provider["api_key_encrypted"] or "")
                 existing_tag_names = [row["name"] for row in tag_rows]
 
@@ -416,6 +436,10 @@ class AiWorkerManager:
                     audio_names = "、".join(r["original_filename"] for r in audio_rows if r["original_filename"])
                     if audio_names:
                         note_for_llm = f"{note_for_llm}\n[附带音频附件: {audio_names}]".strip()
+                if skipped_audio_names:
+                    note_for_llm = (
+                        f"{note_for_llm}\n[注：以下音频因体积超限或读取失败未附带原声: {'、'.join(skipped_audio_names)}]"
+                    ).strip()
 
                 analysis = await analyze_event_with_llm(
                     base_url=provider["base_url"],
@@ -424,6 +448,7 @@ class AiWorkerManager:
                     timeout_seconds=int(provider["timeout_seconds"] or 60),
                     system_prompt=provider["system_prompt"] or "",
                     images=encoded_images,
+                    audios=encoded_audios,
                     note=note_for_llm,
                     existing_title=event_row["title"] or "",
                     existing_tags=existing_tag_names,
@@ -435,7 +460,7 @@ class AiWorkerManager:
                     async with conn.transaction():
                         fresh_event = await conn.fetchrow(
                             """
-                            SELECT id, book_id, created_by, title, deleted_at
+                            SELECT id, book_id, created_by, title, entry_type, deleted_at
                             FROM events
                             WHERE id = ?
                             """,
@@ -457,6 +482,7 @@ class AiWorkerManager:
                             """
                             UPDATE events
                             SET title = ?,
+                                ai_brief = ?,
                                 ai_summary = ?,
                                 ai_status = 'completed',
                                 ai_provider_id = ?,
@@ -468,6 +494,7 @@ class AiWorkerManager:
                             WHERE id = ?
                             """,
                             final_title,
+                            analysis.brief,
                             analysis.summary,
                             provider["id"],
                             analysis.tokens_used,
@@ -532,67 +559,69 @@ class AiWorkerManager:
                                     now,
                                 )
 
-                        # 待办入库策略
-                        if task.strategy == "replace_uncompleted":
-                            await conn.execute(
-                                """
-                                UPDATE todos
-                                SET deleted_at = ?, updated_at = ?
-                                WHERE event_id = ?
-                                  AND is_ai_generated = 1
-                                  AND status != 'done'
-                                  AND deleted_at IS NULL
-                                """,
-                                now,
-                                now,
-                                str(task.event_id),
-                            )
-
-                        base_sort = (
-                            await conn.fetchval(
-                                """
-                                SELECT COALESCE(MAX(sort_order), -1) + 1
-                                FROM todos
-                                WHERE event_id = ? AND deleted_at IS NULL
-                                """,
-                                str(task.event_id),
-                            )
-                            or 0
-                        )
-                        for idx, todo in enumerate(analysis.todos):
-                            await conn.execute(
-                                """
-                                INSERT INTO todos(
-                                    id,
-                                    book_id,
-                                    event_id,
-                                    created_by,
-                                    assignee_id,
-                                    title,
-                                    description,
-                                    status,
-                                    priority,
-                                    due_at,
-                                    is_ai_generated,
-                                    sort_order,
-                                    created_at,
-                                    updated_at
+                        # 待办入库策略（仅「事件」类型写入独立待办表，「笔记」类型不生成待办项）
+                        is_note_entry = (fresh_event.get("entry_type") or "event") == "note"
+                        if not is_note_entry:
+                            if task.strategy == "replace_uncompleted":
+                                await conn.execute(
+                                    """
+                                    UPDATE todos
+                                    SET deleted_at = ?, updated_at = ?
+                                    WHERE event_id = ?
+                                      AND is_ai_generated = 1
+                                      AND status != 'done'
+                                      AND deleted_at IS NULL
+                                    """,
+                                    now,
+                                    now,
+                                    str(task.event_id),
                                 )
-                                VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 1, ?, ?, ?)
-                                """,
-                                str(uuid4()),
-                                str(current_book_id),
-                                str(task.event_id),
-                                fresh_event["created_by"],
-                                fresh_event["created_by"],
-                                todo.title,
-                                todo.description,
-                                todo.priority,
-                                dt_to_iso(todo.due_at),
-                                base_sort + idx,
-                                now,
-                                now,
+
+                            base_sort = (
+                                await conn.fetchval(
+                                    """
+                                    SELECT COALESCE(MAX(sort_order), -1) + 1
+                                    FROM todos
+                                    WHERE event_id = ? AND deleted_at IS NULL
+                                    """,
+                                    str(task.event_id),
+                                )
+                                or 0
                             )
+                            for idx, todo in enumerate(analysis.todos):
+                                await conn.execute(
+                                    """
+                                    INSERT INTO todos(
+                                        id,
+                                        book_id,
+                                        event_id,
+                                        created_by,
+                                        assignee_id,
+                                        title,
+                                        description,
+                                        status,
+                                        priority,
+                                        due_at,
+                                        is_ai_generated,
+                                        sort_order,
+                                        created_at,
+                                        updated_at
+                                    )
+                                    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, 1, ?, ?, ?)
+                                    """,
+                                    str(uuid4()),
+                                    str(current_book_id),
+                                    str(task.event_id),
+                                    fresh_event["created_by"],
+                                    fresh_event["created_by"],
+                                    todo.title,
+                                    todo.description,
+                                    todo.priority,
+                                    dt_to_iso(todo.due_at),
+                                    base_sort + idx,
+                                    now,
+                                    now,
+                                )
 
                 self.broadcaster.publish_to_users(
                     notify_users,

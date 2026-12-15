@@ -1,0 +1,17 @@
+{
+  "name": "FlyTodo",
+  "short_name": "FlyTodo",
+  "description": "多模态事件簿与待办工作台",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F6F8",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

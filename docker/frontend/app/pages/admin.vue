@@ -51,17 +51,17 @@ const providerForm = reactive({
 
 const LLM_PRESETS = [
   {
-    label: 'OpenAI',
-    name: 'OpenAI GPT-4o-mini',
-    base_url: 'https://api.openai.com/v1',
-    model_name: 'gpt-4o-mini',
+    label: '通义千问 全模态（推荐）',
+    name: '通义千问 Qwen3.8-Omni-Flash',
+    base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model_name: 'qwen3.8-omni-flash',
     max_image_edge: 1536,
   },
   {
-    label: '通义千问 DashScope',
-    name: '通义千问 Qwen-VL-Max',
-    base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model_name: 'qwen-vl-max',
+    label: 'OpenAI',
+    name: 'OpenAI GPT-4o',
+    base_url: 'https://api.openai.com/v1',
+    model_name: 'gpt-4o-mini',
     max_image_edge: 1536,
   },
   {
@@ -69,13 +69,6 @@ const LLM_PRESETS = [
     name: '智谱 GLM-4V-Flash',
     base_url: 'https://open.bigmodel.cn/api/paas/v4',
     model_name: 'glm-4v-flash',
-    max_image_edge: 1536,
-  },
-  {
-    label: 'DeepSeek 兼容',
-    name: 'DeepSeek 视觉兼容',
-    base_url: 'https://api.deepseek.com/v1',
-    model_name: 'deepseek-chat',
     max_image_edge: 1536,
   },
   {
@@ -686,15 +679,17 @@ watch(
       <section v-if="activeTab === 'llm'" class="section-box">
         <div class="section-head">
           <div>
-            <h2 class="section-title">OpenAI 兼容视觉大模型服务</h2>
-            <p class="section-desc">API Key 经 Fernet 加密存储，配置并启用默认模型后，成员记录事件时默认启用 AI 自动提取待办与标签。</p>
+            <h2 class="section-title">OpenAI 兼容全模态大模型服务</h2>
+            <p class="section-desc">
+              推荐接入支持「文字 + 图片 + 音频」的全模态模型（如阿里云百炼 <code>qwen3.8-omni-flash</code>），API Key 经 Fernet 加密存储；启用默认模型后，成员记录事件时默认自动提取总结、关键信息与待办。
+            </p>
           </div>
           <button class="btn-primary" @click="openCreateProvider">+ 新增模型</button>
         </div>
 
         <div v-if="loadingProviders && !providers.length" class="empty-hint">正在加载模型配置...</div>
         <div v-else-if="!providers.length" class="empty-hint">
-          尚未配置大模型服务。点击右上角「+ 新增模型」，支持 OpenAI、通义千问、智谱、DeepSeek 兼容及本地 Ollama。
+          尚未配置大模型服务。点击右上角「+ 新增模型」，推荐使用支持图片与音频的全模态模型（例如 <code>qwen3.8-omni-flash</code>）。
         </div>
 
         <div v-else class="provider-list">
@@ -717,7 +712,7 @@ watch(
                   :disabled="testingId === item.id"
                   @click="testProvider(item)"
                 >
-                  {{ testingId === item.id ? '测试中...' : '测试视觉连通性' }}
+                  {{ testingId === item.id ? '测试中...' : '测试模型连通性' }}
                 </button>
                 <button
                   v-if="!item.is_default"
@@ -959,6 +954,13 @@ watch(
           <button class="btn-text" @click="showProviderModal = false">关闭</button>
         </div>
 
+        <div class="omni-tip-box">
+          <div class="omni-tip-title">✦ 推荐使用全模态模型（支持文字 + 图片 + 音频）</div>
+          <p class="omni-tip-desc">
+            FlyTodo 会将事件中的文字、图片与音频附件一并送入大模型分析，请优先配置<strong>全模态模型</strong>，例如阿里云百炼 <code>qwen3.8-omni-flash</code>（Base URL：<code>https://dashscope.aliyuncs.com/compatible-mode/v1</code>）。若仅配置纯视觉模型，将无法解析音频语音内容。
+          </p>
+        </div>
+
         <div class="preset-bar">
           <span class="preset-label">快捷预设：</span>
           <button
@@ -976,11 +978,11 @@ watch(
           <div class="two-field-row">
             <div class="field">
               <label class="field-label">展示名称 *</label>
-              <input v-model="providerForm.name" class="input" placeholder="如：通义千问 Qwen-VL-Max" required>
+              <input v-model="providerForm.name" class="input" placeholder="如：通义千问 Qwen3.8-Omni-Flash" required>
             </div>
             <div class="field">
               <label class="field-label">模型标识 (Model) *</label>
-              <input v-model="providerForm.model_name" class="input" placeholder="如：qwen-vl-max / gpt-4o-mini" required>
+              <input v-model="providerForm.model_name" class="input" placeholder="如：qwen3.8-omni-flash" required>
             </div>
           </div>
 
@@ -1019,19 +1021,19 @@ watch(
           </div>
 
           <div class="field">
-            <label class="field-label">自定义系统 Prompt（可选，留空使用内置多图结构化模板）</label>
+            <label class="field-label">自定义系统 Prompt（可选，留空使用内置全模态结构化模板）</label>
             <textarea
               v-model="providerForm.system_prompt"
               class="textarea"
               rows="3"
-              placeholder="可补充团队特定术语、待办提取偏好等要求..."
+              placeholder="可补充团队特定术语、关键信息提取字段或待办偏好..."
             />
           </div>
 
           <div class="checkbox-row">
             <label class="check-label">
               <input v-model="providerForm.is_default" type="checkbox">
-              <span>设为系统默认视觉模型</span>
+              <span>设为系统默认全模态模型</span>
             </label>
             <label class="check-label">
               <input v-model="providerForm.is_enabled" type="checkbox">
@@ -1147,6 +1149,40 @@ watch(
   font-size: 12.5px;
   color: var(--ink-3);
   margin: 0 0 8px;
+}
+
+.omni-tip-box {
+  padding: 10px 13px;
+  border-radius: 10px;
+  background: var(--accent-blue-soft);
+  border: 1px solid var(--accent-blue-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.omni-tip-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-blue);
+}
+
+.omni-tip-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.omni-tip-desc code,
+.section-desc code,
+.empty-hint code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-surface);
+  color: var(--ink-1);
 }
 
 .admin-page {
@@ -1884,18 +1920,69 @@ watch(
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .admin-page {
-    padding: 16px;
+    padding: 2px 0 16px;
+    gap: 14px;
   }
 
-  .user-row {
+  .tab-bar {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .tab-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .section-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .model-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .model-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .user-row,
+  .invite-row {
     flex-direction: column;
     align-items: flex-start;
+    gap: 10px;
+  }
+
+  .user-actions,
+  .invite-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
   }
 
   .invite-creator {
     grid-template-columns: 1fr;
+  }
+
+  .modal-mask {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-panel,
+  .modal-lg {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>

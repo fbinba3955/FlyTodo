@@ -50,8 +50,18 @@ SELECT
     (
         SELECT COUNT(*)
         FROM events e
-        WHERE e.book_id = eb.id AND e.deleted_at IS NULL AND e.is_archived = 0
+        WHERE e.book_id = eb.id
+          AND e.deleted_at IS NULL
+          AND e.entry_type = 'event'
+          AND e.is_archived = 0
     ) AS event_count,
+    (
+        SELECT COUNT(*)
+        FROM events e
+        WHERE e.book_id = eb.id
+          AND e.deleted_at IS NULL
+          AND e.entry_type = 'note'
+    ) AS note_count,
     (
         SELECT COUNT(*)
         FROM todos t
@@ -103,6 +113,7 @@ def _row_to_book_item(row: dict[str, Any]) -> EventBookItem:
         visibility=row["visibility"],
         sort_order=row["sort_order"],
         event_count=int(row["event_count"] or 0),
+        note_count=int(row.get("note_count") or 0),
         pending_todo_count=int(row["pending_todo_count"] or 0),
         tag_count=int(row["tag_count"] or 0),
         created_at=row["created_at"],

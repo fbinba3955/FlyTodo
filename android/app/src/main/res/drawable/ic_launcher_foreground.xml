@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <!-- 缩放居中于 Adaptive Icon 安全区 (68% 视觉区域) -->
+    <group
+        android:pivotX="256"
+        android:pivotY="256"
+        android:scaleX="0.68"
+        android:scaleY="0.68">
+        <!-- 复选框内部微透玻璃底 -->
+        <path
+            android:pathData="M170,112 H322 A64,64 0 0 1 386,176 V336 A64,64 0 0 1 322,400 H170 A64,64 0 0 1 106,336 V176 A64,64 0 0 1 170,112 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="396"
+                    android:endY="396"
+                    android:startX="108"
+                    android:startY="108"
+                    android:type="linear">
+                    <item android:color="#1A93E5FF" android:offset="0.0" />
+                    <item android:color="#083B82F6" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Todo 右上开口圆角复选框 -->
+        <path
+            android:pathData="M298,114 H170 C134.654,114 106,142.654 106,178 V336 C106,371.346 134.654,400 170,400 H324 C359.346,400 388,371.346 388,336 V268"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="34">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:endX="380"
+                    android:endY="408"
+                    android:startX="96"
+                    android:startY="104"
+                    android:type="linear">
+                    <item android:color="#EBF0FAFF" android:offset="0.0" />
+                    <item android:color="#B89BE3FF" android:offset="0.55" />
+                    <item android:color="#D14A90FF" android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- 展翼飞鸟剪影（对齐 flytodo-icon.svg 几何变换） -->
+        <group
+            android:translateX="-32"
+            android:translateY="-148">
+            <group
+                android:pivotX="256"
+                android:pivotY="256"
+                android:rotation="-10">
+                <group
+                    android:scaleX="1.42"
+                    android:scaleY="1.42">
+                    <path
+                        android:pathData="M132,224 C142,252 174,264 206,258 C234,253 252,238 269,224 C281,214 294,211 307,214 C317,216 326,221 337,227 C327,231 319,235 313,242 C307,249 304,262 299,276 C291,300 275,318 250,331 C227,343 198,349 171,348 C195,338 214,320 226,297 C202,299 176,294 156,280 C143,271 134,258 132,246 Z">
+                        <aapt:attr name="android:fillColor">
+                            <gradient
+                                android:endX="412"
+                                android:endY="352"
+                                android:startX="154"
+                                android:startY="172"
+                                android:type="linear">
+                                <item android:color="#FFF7FEFF" android:offset="0.0" />
+                                <item android:color="#FF8CEBFF" android:offset="0.42" />
+                                <item android:color="#FF488EFF" android:offset="1.0" />
+                            </gradient>
+                        </aapt:attr>
+                    </path>
+                </group>
+            </group>
+        </group>
+    </group>
+</vector>

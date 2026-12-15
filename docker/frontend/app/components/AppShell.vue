@@ -1,12 +1,12 @@
 <template>
   <div class="shell-root">
-    <!-- 移动端顶栏 -->
+    <!-- 移动端顶栏（简洁顶栏：菜单抽屉 + 品牌 + 主题切换） -->
     <header class="mobile-topbar">
       <button type="button" class="icon-btn" aria-label="打开导航" @click="mobileNavOpen = true">
         <span class="hamburger">☰</span>
       </button>
       <NuxtLink to="/" class="brand-left">
-        <BrandLogo :size="26" />
+        <BrandLogo :size="25" />
         <span class="brand-name">FlyTodo</span>
       </NuxtLink>
       <div class="mobile-topbar-actions">
@@ -17,9 +17,6 @@
           @click="toggleTheme"
         >
           {{ resolvedTheme === 'dark' ? '☀' : '☾' }}
-        </button>
-        <button type="button" class="btn-primary btn-sm" @click="openComposer()">
-          + 记录
         </button>
       </div>
     </header>
@@ -70,6 +67,15 @@
               {{ getViewCount(item.key) }}
             </span>
           </button>
+          <NuxtLink
+            to="/notes"
+            class="nav-item"
+            :class="{ active: route.path === '/notes' }"
+            @click="mobileNavOpen = false"
+          >
+            <span class="nav-text">笔记</span>
+            <span class="nav-num">{{ totalNoteCount }}</span>
+          </NuxtLink>
         </nav>
       </div>
 
@@ -139,6 +145,73 @@
       <slot :open-composer="openComposer" :open-book-modal="openBookModal" />
     </main>
 
+    <!-- 移动端固定底部导航（对称 4-Tab + 独立悬浮 + 按钮，桌面端隐藏） -->
+    <nav class="mobile-bottom-nav" aria-label="移动端主导航">
+      <button
+        type="button"
+        class="mb-item"
+        :class="{ active: isMobileBooksTabActive }"
+        @click="goMobileBooksTab"
+      >
+        <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H20v16H6.5A2.5 2.5 0 0 1 4 17.5v-11z" />
+          <path d="M8 9h7M8 13h5" />
+        </svg>
+        <span>事件簿</span>
+      </button>
+
+      <button
+        type="button"
+        class="mb-item"
+        :class="{ active: isMobileTodosTabActive }"
+        @click="handleSelectView('today')"
+      >
+        <span class="mb-icon-wrap">
+          <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="4" />
+            <path d="M9 12l2 2 4-4" />
+          </svg>
+          <span v-if="getViewCount('today')" class="mb-badge">{{ getViewCount('today') }}</span>
+        </span>
+        <span>待办</span>
+      </button>
+
+      <NuxtLink
+        to="/notes"
+        class="mb-item"
+        :class="{ active: route.path === '/notes' }"
+      >
+        <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 4h9l5 5v11a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+          <path d="M14 4v5h5M8 13h8M8 17h5" />
+        </svg>
+        <span>笔记</span>
+      </NuxtLink>
+
+      <NuxtLink
+        to="/settings"
+        class="mb-item"
+        :class="{ active: isMobileMeTabActive }"
+      >
+        <svg class="mb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8.5" r="3.5" />
+          <path d="M5 19.5a7 7 0 0 1 14 0" />
+        </svg>
+        <span>我的</span>
+      </NuxtLink>
+    </nav>
+
+    <button
+      type="button"
+      class="mobile-fab"
+      aria-label="记录新事件"
+      @click="openComposer()"
+    >
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+    </button>
+
     <!-- 全局复用弹窗 -->
     <BookFormModal
       v-model:open="bookModalOpen"
@@ -149,6 +222,7 @@
     <EventComposerModal
       v-model:open="composerOpen"
       :default-book-id="composerTargetBookId"
+      :default-entry-type="composerEntryType"
       :initial-files="composerInitialFiles"
       @created="handleEventCreated"
     />
@@ -156,7 +230,7 @@
 </template>
 
 <script setup lang="ts">
-import type { EventBookItem, EventItem } from '~/types/api'
+import type { EventBookItem, EventEntryType, EventItem } from '~/types/api'
 
 export type ShellViewKey = 'today' | 'upcoming' | 'all'
 
@@ -202,7 +276,12 @@ const bookModalOpen = ref(false)
 const editingBook = ref<EventBookItem | null>(null)
 const composerOpen = ref(false)
 const composerTargetBookId = ref<string | null>(null)
+const composerEntryType = ref<EventEntryType>('event')
 const composerInitialFiles = ref<File[]>([])
+
+const totalNoteCount = computed(() => {
+  return books.value.reduce((sum, b) => sum + (b.note_count || 0), 0)
+})
 
 const resolvedActiveBookId = computed(() => {
   if (props.activeBookId) return props.activeBookId
@@ -211,6 +290,32 @@ const resolvedActiveBookId = computed(() => {
   }
   return null
 })
+
+const isMobileBooksTabActive = computed(() => {
+  return route.path.startsWith('/books/') || route.path.startsWith('/events/') || props.activeView === 'all'
+})
+
+const isMobileTodosTabActive = computed(() => {
+  return route.path === '/' && props.activeView !== 'all'
+})
+
+const isMobileMeTabActive = computed(() => {
+  return route.path.startsWith('/settings') || route.path.startsWith('/admin')
+})
+
+const goMobileBooksTab = () => {
+  mobileNavOpen.value = false
+  if (route.path.startsWith('/books/')) {
+    mobileNavOpen.value = true
+    return
+  }
+  const targetBook = books.value.find((b) => b.is_default) || books.value[0]
+  if (targetBook) {
+    router.push(`/books/${targetBook.id}`)
+  } else {
+    handleSelectView('all')
+  }
+}
 
 const userInitial = computed(() => {
   const name = user.value?.display_name || user.value?.username || 'U'
@@ -235,10 +340,11 @@ const openBookModal = (book: EventBookItem | null = null) => {
   bookModalOpen.value = true
 }
 
-const openComposer = (options?: { bookId?: string | null; files?: File[] }) => {
+const openComposer = (options?: { bookId?: string | null; files?: File[]; entryType?: EventEntryType }) => {
   mobileNavOpen.value = false
   composerTargetBookId.value =
     options?.bookId ?? props.composerBookId ?? resolvedActiveBookId.value ?? null
+  composerEntryType.value = options?.entryType || (route.path === '/notes' ? 'note' : 'event')
   composerInitialFiles.value = options?.files ?? []
   composerOpen.value = true
 }
@@ -519,6 +625,11 @@ defineExpose({
   line-height: 1;
 }
 
+.mobile-bottom-nav,
+.mobile-fab {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .shell-root {
     display: flex;
@@ -529,9 +640,11 @@ defineExpose({
     position: sticky;
     top: 0;
     z-index: 40;
-    height: 52px;
-    padding: 0 14px;
-    background: var(--bg-surface);
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 14px 0;
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--line);
     display: flex;
     align-items: center;
@@ -559,9 +672,11 @@ defineExpose({
     left: 0;
     bottom: 0;
     z-index: 70;
-    width: 256px;
+    width: min(276px, 82vw);
+    padding-top: calc(18px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
     transform: translateX(-100%);
-    transition: transform 0.2s ease;
+    transition: transform 0.22s ease;
     box-shadow: var(--shadow-modal);
   }
 
@@ -574,7 +689,99 @@ defineExpose({
   }
 
   .shell-main {
-    padding: 18px 16px 28px;
+    padding: 14px 14px calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: center;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 8px env(safe-area-inset-bottom, 0px);
+    background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-top: 1px solid var(--line);
+  }
+
+  .mb-item {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 48px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+    transition: color 0.14s ease, background 0.14s ease;
+  }
+
+  .mb-item.active {
+    color: var(--accent-blue);
+    font-weight: 600;
+  }
+
+  .mb-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .mb-icon {
+    width: 21px;
+    height: 21px;
+  }
+
+  .mb-badge {
+    position: absolute;
+    top: -5px;
+    right: -11px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--red);
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 600;
+    display: grid;
+    place-items: center;
+    line-height: 1;
+  }
+
+  .mobile-fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    z-index: 46;
+    width: 50px;
+    height: 50px;
+    border-radius: 15px;
+    border: none;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.24);
+    transition: transform 0.14s ease, opacity 0.14s ease;
+  }
+
+  .mobile-fab:active {
+    transform: scale(0.94);
   }
 }
 </style>

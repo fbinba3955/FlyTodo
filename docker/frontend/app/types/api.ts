@@ -11,6 +11,7 @@ export type TagSource = 'user' | 'ai'
 export type TodoStatus = 'pending' | 'in_progress' | 'done' | 'archived'
 export type TodoPriority = 'low' | 'medium' | 'high'
 export type EventSaveMode = 'raw' | 'ai'
+export type EventEntryType = 'event' | 'note'
 export type EventAiStatus = 'none' | 'pending' | 'processing' | 'completed' | 'failed'
 export type EventAnalyzeStrategy = 'append' | 'replace_uncompleted'
 export type TodoViewType = 'today' | 'upcoming' | 'overdue' | 'all' | 'completed'
@@ -120,6 +121,7 @@ export interface EventBookItem {
   visibility: BookVisibility
   sort_order: number
   event_count: number
+  note_count: number
   pending_todo_count: number
   tag_count: number
   created_at: string
@@ -202,11 +204,13 @@ export interface EventItem {
   id: string
   book_id: string
   book_name: string
+  entry_type: EventEntryType
   source: string
   title: string
   note: string
   save_mode: EventSaveMode
   ai_status: EventAiStatus
+  ai_brief: string
   ai_summary: string
   ai_error: string
   ai_provider_id: string | null
@@ -215,6 +219,7 @@ export interface EventItem {
   ai_duration_ms: number
   is_archived: boolean
   archived_at: string | null
+  converted_to_note_at: string | null
   images: EventImageItem[]
   audios: EventAudioItem[]
   tags: EventTagRef[]
@@ -233,6 +238,7 @@ export interface EventListResponse {
 export interface EventUpdateRequest {
   title?: string | null
   note?: string | null
+  ai_brief?: string | null
   ai_summary?: string | null
   book_id?: string | null
   tag_ids?: string[] | null

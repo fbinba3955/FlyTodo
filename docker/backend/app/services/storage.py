@@ -362,6 +362,41 @@ def save_event_audio(
     )
 
 
+def encode_audio_for_llm(
+    rel_path: str,
+    mime_type: str = "",
+    original_filename: str = "",
+    max_bytes: int = 20 * 1024 * 1024,
+) -> tuple[str, str, str]:
+    """读取本地音频文件并编码为 Base64，返回 (audio_format, mime_type, base64_data)。"""
+    abs_path = resolve_upload_path(rel_path)
+    if not abs_path.is_file():
+        raise FileNotFoundError(f"音频文件不存在: {rel_path}")
+
+    raw_bytes = abs_path.read_bytes()
+    if not raw_bytes:
+        raise AudioValidationError(f"音频文件为空: {rel_path}")
+    if len(raw_bytes) > max_bytes:
+        raise AudioValidationError(f"音频文件超过大模型单文件传输上限（{max_bytes // (1024 * 1024)}MB）")
+
+    ext = abs_path.suffix.lower() or Path(original_filename or "").suffix.lower()
+    raw_mime = (mime_type or "").split(";")[0].strip().lower()
+    if not ext and raw_mime in AUDIO_MIME_TO_EXT:
+        ext = AUDIO_MIME_TO_EXT[raw_mime]
+
+    resolved_mime = raw_mime if raw_mime.startswith("audio/") else ALLOWED_AUDIO_EXT_MIME.get(ext, "audio/mpeg")
+    fmt = ext.lstrip(".")
+    if fmt == "mp4":
+        fmt = "m4a"
+    elif fmt == "oga":
+        fmt = "ogg"
+    elif not fmt:
+        fmt = AUDIO_MIME_TO_EXT.get(resolved_mime, ".mp3").lstrip(".")
+
+    encoded = base64.b64encode(raw_bytes).decode("ascii")
+    return fmt, resolved_mime, encoded
+
+
 def delete_relative_file(rel_path: str | None) -> None:
     """安全删除上传目录下的指定相对路径文件，忽略不存在与非法路径错误。"""
     if not rel_path:

@@ -448,11 +448,13 @@ async def _assemble_events(
                 id=row["id"],
                 book_id=row["book_id"],
                 book_name=row["book_name"],
+                entry_type=row.get("entry_type") or "event",
                 source=row["source"],
                 title=row["title"],
                 note=row["note"],
                 save_mode=row["save_mode"],
                 ai_status=row["ai_status"],
+                ai_brief=row.get("ai_brief") or "",
                 ai_summary=row["ai_summary"],
                 ai_error=row["ai_error"],
                 ai_provider_id=row["ai_provider_id"],
@@ -461,6 +463,7 @@ async def _assemble_events(
                 ai_duration_ms=row["ai_duration_ms"],
                 is_archived=bool(row.get("is_archived", 0)),
                 archived_at=row.get("archived_at"),
+                converted_to_note_at=row.get("converted_to_note_at"),
                 images=images_map[ev_id],
                 audios=audios_map[ev_id],
                 tags=tags_map[ev_id],
@@ -635,6 +638,7 @@ async def create_event(
     title: str = Form(default=""),
     note: str = Form(default=""),
     save_mode: str = Form(default="ai"),
+    entry_type: str = Form(default="event"),
     provider_id: str | None = Form(default=None),
     tag_ids: str = Form(default=""),
     new_tags: str = Form(default=""),
@@ -648,6 +652,10 @@ async def create_event(
     cleaned_mode = (save_mode or "ai").strip().lower()
     if cleaned_mode not in ("ai", "raw"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="save_mode 仅支持 ai 或 raw")
+
+    cleaned_entry_type = (entry_type or "event").strip().lower()
+    if cleaned_entry_type not in ("event", "note"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entry_type 仅支持 event 或 note")
 
     cleaned_req_id = (client_request_id or "").strip()[:64] or None
     parsed_book_id = _parse_optional_uuid(book_id, "book_id") or user.default_book_id
@@ -731,27 +739,31 @@ async def create_event(
                         book_id,
                         created_by,
                         client_request_id,
+                        entry_type,
                         source,
                         title,
                         note,
                         save_mode,
                         ai_status,
                         ai_provider_id,
+                        converted_to_note_at,
                         created_at,
                         updated_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     str(created_event_id),
                     str(parsed_book_id),
                     str(user.id),
                     cleaned_req_id,
+                    cleaned_entry_type,
                     cleaned_source,
                     cleaned_title,
                     cleaned_note,
                     cleaned_mode,
                     ai_status,
                     str(resolved_provider_id) if resolved_provider_id is not None else None,
+                    now if cleaned_entry_type == "note" else None,
                     now,
                     now,
                 )
@@ -885,6 +897,7 @@ async def list_events(
     tag_ids: str | None = Query(default=None),
     ai_status: str | None = Query(default=None),
     save_mode: str | None = Query(default=None),
+    entry_type: str = Query(default="event"),
     archived: str = Query(default="active"),
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -913,16 +926,24 @@ async def list_events(
             conditions.append("e.save_mode = ?")
             params.append(save_mode.strip())
 
+        cleaned_entry_type = (entry_type or "event").strip().lower()
+        if cleaned_entry_type in ("event", "note"):
+            conditions.append("e.entry_type = ?")
+            params.append(cleaned_entry_type)
+
         cleaned_archived = (archived or "active").strip().lower()
-        if cleaned_archived == "active":
-            conditions.append("e.is_archived = 0")
-        elif cleaned_archived == "archived":
-            conditions.append("e.is_archived = 1")
+        if cleaned_entry_type != "note":
+            if cleaned_archived == "active":
+                conditions.append("e.is_archived = 0")
+            elif cleaned_archived == "archived":
+                conditions.append("e.is_archived = 1")
 
         if q and q.strip():
             keyword = f"%{q.strip().lower()}%"
-            conditions.append("(LOWER(e.title) LIKE ? OR LOWER(e.note) LIKE ? OR LOWER(e.ai_summary) LIKE ?)")
-            params.extend([keyword, keyword, keyword])
+            conditions.append(
+                "(LOWER(e.title) LIKE ? OR LOWER(e.note) LIKE ? OR LOWER(e.ai_brief) LIKE ? OR LOWER(e.ai_summary) LIKE ?)"
+            )
+            params.extend([keyword, keyword, keyword, keyword])
 
         if parsed_tag_ids:
             tag_id_strs = [str(tid) for tid in parsed_tag_ids]
@@ -1011,6 +1032,11 @@ async def update_event(
 
             new_title = payload.title.strip()[:120] if payload.title is not None else current["title"]
             new_note = payload.note.strip()[:5000] if payload.note is not None else current["note"]
+            new_brief = (
+                payload.ai_brief.strip()[:300]
+                if payload.ai_brief is not None
+                else (current.get("ai_brief") or "")
+            )
             new_summary = (
                 payload.ai_summary.strip()[:5000] if payload.ai_summary is not None else current["ai_summary"]
             )
@@ -1029,6 +1055,7 @@ async def update_event(
                 SET book_id = ?,
                     title = ?,
                     note = ?,
+                    ai_brief = ?,
                     ai_summary = ?,
                     is_archived = ?,
                     archived_at = ?,
@@ -1038,6 +1065,7 @@ async def update_event(
                 str(target_book_id),
                 new_title,
                 new_note,
+                new_brief,
                 new_summary,
                 next_is_archived,
                 next_archived_at,
@@ -1453,6 +1481,85 @@ async def analyze_event(
     return item
 
 
+# -------------------- 一键将事件移入笔记（待办转为普通记录并移除待办项） --------------------
+
+@router.post("/{event_id}/convert-to-note", response_model=EventItem)
+async def convert_event_to_note(
+    event_id: UUID,
+    user: CurrentUser = Depends(get_current_user),
+    database: Database = Depends(get_db),
+) -> EventItem:
+    async with database.acquire() as conn:
+        async with conn.transaction():
+            current = await _load_event_for_user(conn, event_id, user.id, write=True)
+            if (current.get("entry_type") or "event") == "note":
+                return (await _assemble_events(conn, [current]))[0]
+
+            todo_rows = await conn.fetch(
+                """
+                SELECT id, title, description, status, due_at
+                FROM todos
+                WHERE event_id = ? AND deleted_at IS NULL
+                ORDER BY sort_order ASC, created_at ASC
+                """,
+                str(event_id),
+            )
+
+            now = utc_now_iso()
+            existing_note = (current.get("note") or "").strip()
+
+            if todo_rows:
+                record_lines: list[str] = ["### 原待办记录"]
+                for row in todo_rows:
+                    mark = "x" if row["status"] == "done" else " "
+                    line = f"- [{mark}] {str(row['title'] or '').strip()}"
+                    desc = str(row["description"] or "").strip()
+                    if desc:
+                        line += f" — {desc}"
+                    due_val = str(row["due_at"] or "").strip()
+                    if due_val:
+                        line += f"（截止：{due_val[:10]}）"
+                    record_lines.append(line)
+
+                todo_markdown = "\n".join(record_lines)
+                merged_note = f"{existing_note}\n\n{todo_markdown}" if existing_note else todo_markdown
+                merged_note = merged_note[:5000]
+
+                await conn.execute(
+                    """
+                    UPDATE todos
+                    SET deleted_at = ?, updated_at = ?
+                    WHERE event_id = ? AND deleted_at IS NULL
+                    """,
+                    now,
+                    now,
+                    str(event_id),
+                )
+            else:
+                merged_note = existing_note
+
+            await conn.execute(
+                """
+                UPDATE events
+                SET entry_type = 'note',
+                    converted_to_note_at = ?,
+                    note = ?,
+                    is_archived = 0,
+                    archived_at = NULL,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                now,
+                merged_note,
+                now,
+                str(event_id),
+            )
+
+        refreshed = await _fetch_single_event_row(conn, event_id)
+        assert refreshed is not None
+        return (await _assemble_events(conn, [refreshed]))[0]
+
+
 # -------------------- 删除事件 --------------------
 
 @router.delete("/{event_id}")
@@ -1504,6 +1611,7 @@ async def delete_event(
                     str(event_id),
                 )
 
+            await conn.execute("DELETE FROM event_tags WHERE event_id = ?", str(event_id))
             await conn.execute("DELETE FROM event_images WHERE event_id = ?", str(event_id))
             await conn.execute("DELETE FROM event_audios WHERE event_id = ?", str(event_id))
 

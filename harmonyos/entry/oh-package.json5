@@ -1,0 +1,13 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "FlyTodo HarmonyOS NEXT entry module.",
+  "main": "",
+  "author": "FlyTodo",
+  "license": "MIT",
+  "dependencies": {
+    "hds_button": "file:../lib_hds_button"
+  },
+  "devDependencies": {},
+  "dynamicDependencies": {}
+}

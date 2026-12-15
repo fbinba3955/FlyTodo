@@ -5,14 +5,16 @@
       class="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="记录新事件"
+      :aria-label="entryType === 'note' ? '新建笔记' : '记录新事件'"
       @click.self="handleClose"
     >
       <form class="modal-card composer-modal" @submit.prevent="handleSubmit">
         <div class="modal-header">
           <div>
-            <h2 class="modal-title">记录新事件</h2>
-            <p class="modal-subtitle">在下方直接输入内容，或将图片、音频粘贴 / 拖入输入框作为附件</p>
+            <h2 class="modal-title">{{ entryType === 'note' ? '新建笔记' : '记录新事件' }}</h2>
+            <p class="modal-subtitle">
+              {{ entryType === 'note' ? '笔记归属对应事件簿，沉淀知识与资料，不会生成活跃待办' : '在下方直接输入内容，或将图片、音频粘贴 / 拖入输入框作为附件' }}
+            </p>
           </div>
           <button type="button" class="btn-text" @click="handleClose">关闭</button>
         </div>
@@ -27,15 +29,40 @@
             @drop.prevent="onDrop"
             @paste="onPaste"
           >
+            <div class="editor-head">
+              <span class="editor-md-badge">Markdown</span>
+              <div class="seg editor-mode-seg">
+                <button
+                  type="button"
+                  :class="{ active: !previewMode }"
+                  @click="previewMode = false"
+                >
+                  编辑
+                </button>
+                <button
+                  type="button"
+                  :class="{ active: previewMode }"
+                  @click="previewMode = true"
+                >
+                  预览
+                </button>
+              </div>
+            </div>
+
             <textarea
+              v-if="!previewMode"
               ref="noteInputRef"
               v-model="note"
               rows="7"
               maxlength="5000"
               class="editor-textarea"
-              placeholder="写下事件经过、待办线索、会议记录或补充说明……&#10;&#10;可直接 Ctrl+V / ⌘V 粘贴截图或音频，也可拖入文件"
+              placeholder="写下事件经过、关键信息、会议记录或补充说明（支持 Markdown：### 标题、**重点**、- 列表、`账号/邮箱`、表格）……&#10;&#10;可直接 Ctrl+V / ⌘V 粘贴截图或音频，也可拖入文件"
               @keydown="onTextareaKeydown"
             />
+            <div v-else class="editor-preview">
+              <MarkdownView v-if="note.trim()" :content="note" />
+              <div v-else class="editor-preview-empty">暂无文字内容，切回「编辑」输入 Markdown 笔记…</div>
+            </div>
 
             <!-- 底部附件托盘（位于大输入框内部最下方） -->
             <div v-if="pendingImages.length > 0 || pendingAudios.length > 0" class="attachment-tray">
@@ -277,7 +304,7 @@
 </template>
 
 <script setup lang="ts">
-import type { EventItem, EventSaveMode, TagItem } from '~/types/api'
+import type { EventEntryType, EventItem, EventSaveMode, TagItem } from '~/types/api'
 
 interface PendingAttachment {
   uid: string
@@ -292,10 +319,12 @@ const props = withDefaults(
   defineProps<{
     open: boolean
     defaultBookId?: string | null
+    defaultEntryType?: EventEntryType
     initialFiles?: File[]
   }>(),
   {
     defaultBookId: null,
+    defaultEntryType: 'event',
     initialFiles: () => [],
   },
 )
@@ -313,7 +342,9 @@ const toast = useToast()
 const selectedBookId = ref('')
 const selectedProviderId = ref('')
 const saveMode = ref<EventSaveMode>('raw')
+const entryType = ref<EventEntryType>('event')
 const note = ref('')
+const previewMode = ref(false)
 const pendingImages = ref<PendingAttachment[]>([])
 const pendingAudios = ref<PendingAttachment[]>([])
 const bookTags = ref<TagItem[]>([])
@@ -569,12 +600,14 @@ const removeNewTag = (name: string) => {
 const resetForm = async () => {
   clearAttachments()
   note.value = ''
+  previewMode.value = false
   selectedTagIds.value = []
   newTags.value = []
   addingTag.value = false
   newTagDraft.value = ''
 
   selectedBookId.value = props.defaultBookId || defaultBook.value?.id || books.value[0]?.id || ''
+  entryType.value = props.defaultEntryType || 'event'
   saveMode.value = hasAvailableLlm.value ? 'ai' : 'raw'
   const defModel = llmOptions.value.find((m) => m.is_default) || llmOptions.value[0]
   selectedProviderId.value = defModel?.id || ''
@@ -630,6 +663,7 @@ const handleSubmit = async () => {
     if (selectedBookId.value) fd.append('book_id', selectedBookId.value)
     fd.append('note', note.value.trim())
     fd.append('save_mode', saveMode.value)
+    fd.append('entry_type', entryType.value)
     if (saveMode.value === 'ai' && selectedProviderId.value) {
       fd.append('provider_id', selectedProviderId.value)
     }
@@ -657,7 +691,9 @@ const handleSubmit = async () => {
     const created = await apiUpload<EventItem>('/api/v1/events', fd)
     void refreshBooks()
     toast.success(
-      saveMode.value === 'ai' ? '事件已提交，大模型正在后台解析' : '事件已原样保存',
+      entryType.value === 'note'
+        ? (saveMode.value === 'ai' ? '笔记已提交，大模型正在后台整理总结' : '笔记已保存')
+        : (saveMode.value === 'ai' ? '事件已提交，大模型正在后台解析' : '事件已原样保存'),
     )
     emit('created', created)
     emit('update:open', false)
@@ -694,19 +730,52 @@ const handleSubmit = async () => {
   background: var(--accent-blue-soft);
 }
 
+.editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-subtle);
+}
+
+.editor-md-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
+
+.editor-mode-seg button {
+  padding: 2px 9px;
+  font-size: 11px;
+}
+
 .editor-textarea {
   width: 100%;
   min-height: 158px;
   border: none;
   background: transparent;
   color: var(--ink-1);
-  padding: 15px 16px 12px;
+  padding: 14px 16px 12px;
   font-size: 14px;
   line-height: 1.65;
   font-family: var(--sans);
   resize: vertical;
   outline: none;
   display: block;
+}
+
+.editor-preview {
+  min-height: 158px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 14px 16px 12px;
+}
+
+.editor-preview-empty {
+  color: var(--ink-3);
+  font-size: 13px;
 }
 
 .editor-textarea::placeholder {
@@ -981,5 +1050,36 @@ const handleSubmit = async () => {
   height: 1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
+}
+
+@media (max-width: 640px) {
+  .editor-textarea,
+  .editor-preview {
+    min-height: 126px;
+    padding: 12px 13px 10px;
+  }
+
+  .toolbar-hint {
+    display: none;
+  }
+
+  .attach-btn {
+    padding: 7px 12px;
+    min-height: 36px;
+  }
+
+  .meta-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .att-audio-chip {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .modal-footer {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+  }
 }
 </style>

@@ -31,6 +31,7 @@ const form = reactive({
   title: '',
   book_id: '',
   note: '',
+  ai_brief: '',
   ai_summary: '',
 })
 const targetBookTags = ref<TagItem[]>([])
@@ -39,6 +40,7 @@ const newTags = ref<string[]>([])
 const showTagPicker = ref(false)
 const newTagInput = ref('')
 const editingSummary = ref(false)
+const editingNote = ref(false)
 const savingEvent = ref(false)
 const noteTextareaRef = ref<HTMLTextAreaElement | null>(null)
 const tagInputRef = ref<HTMLInputElement | null>(null)
@@ -82,6 +84,9 @@ const showDeleteModal = ref(false)
 const deleteLinkedTodos = ref(true)
 const deletingEvent = ref(false)
 const archivingEvent = ref(false)
+const convertingToNote = ref(false)
+
+const isNoteEntry = computed(() => event.value?.entry_type === 'note')
 
 function getErrMsg(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message
@@ -157,6 +162,7 @@ const isDirty = computed(() => {
   if (!ev) return false
   if (form.title !== (ev.title || '')) return true
   if (form.note !== (ev.note || '')) return true
+  if (form.ai_brief !== (ev.ai_brief || '')) return true
   if (form.ai_summary !== (ev.ai_summary || '')) return true
   if (form.book_id !== ev.book_id) return true
   if (newTags.value.length > 0) return true
@@ -214,12 +220,21 @@ async function applyEventToForm(data: EventItem) {
   form.title = data.title || ''
   form.book_id = data.book_id
   form.note = data.note || ''
+  form.ai_brief = data.ai_brief || ''
   form.ai_summary = data.ai_summary || ''
   selectedTagIds.value = data.tags.map(t => t.id)
   newTags.value = []
+  editingNote.value = !form.note.trim()
   await loadTargetBookTags(data.book_id, false)
   await nextTick()
+  if (editingNote.value) autoResizeNote()
+}
+
+async function startEditingNote() {
+  editingNote.value = true
+  await nextTick()
   autoResizeNote()
+  noteTextareaRef.value?.focus()
 }
 
 async function loadEvent(silent = false) {
@@ -319,6 +334,7 @@ async function saveEvent() {
       title: form.title,
       book_id: form.book_id || event.value.book_id,
       note: form.note,
+      ai_brief: form.ai_brief,
       ai_summary: form.ai_summary,
       tag_ids: selectedTagIds.value,
       new_tags: newTags.value,
@@ -329,6 +345,7 @@ async function saveEvent() {
     })
     await applyEventToForm(updated)
     editingSummary.value = false
+    editingNote.value = !form.note.trim()
     showTagPicker.value = false
     await refreshBooks()
     toast.success('已保存')
@@ -539,6 +556,31 @@ async function submitAnalyze() {
   }
 }
 
+// 一键将事件转化为笔记（待办转为普通 Markdown 记录并消失）
+async function convertToNote() {
+  if (!event.value || convertingToNote.value || isNoteEntry.value) return
+  convertingToNote.value = true
+  const todoCount = event.value.todos.length
+  try {
+    const updated = await apiFetch<EventItem>(`/api/v1/events/${event.value.id}/convert-to-note`, {
+      method: 'POST',
+    })
+    await applyEventToForm(updated)
+    await refreshBooks()
+    toast.success(
+      todoCount > 0
+        ? `已转化为笔记，${todoCount} 条待办已转为正文记录`
+        : '已转化为笔记',
+    )
+  }
+  catch (err) {
+    toast.error(getErrMsg(err, '转化为笔记失败'))
+  }
+  finally {
+    convertingToNote.value = false
+  }
+}
+
 // 标记整篇事件搞定归档 / 取消归档
 async function toggleArchiveEvent() {
   if (!event.value || archivingEvent.value) return
@@ -570,14 +612,15 @@ async function confirmDeleteEvent() {
   const targetBookId = event.value.book_id
   deletingEvent.value = true
   try {
+    const wasNote = event.value.entry_type === 'note'
     await apiFetch(`/api/v1/events/${event.value.id}`, {
       method: 'DELETE',
       query: { delete_todos: deleteLinkedTodos.value },
     })
     showDeleteModal.value = false
-    toast.success('事件已删除')
+    toast.success(wasNote ? '笔记已删除' : '事件已删除')
     await refreshBooks()
-    await router.push(`/books/${targetBookId}`)
+    await router.push(wasNote ? '/notes' : `/books/${targetBookId}`)
   }
   catch (err) {
     toast.error(getErrMsg(err, '删除事件失败'))
@@ -730,7 +773,11 @@ function isTodoOverdue(todo: TodoItem): boolean {
       <!-- 顶部极简文档栏 -->
       <header class="doc-bar">
         <div class="doc-crumb">
-          <NuxtLink :to="`/books/${event.book_id}`" class="back-btn" title="返回所属事件簿">
+          <NuxtLink
+            :to="isNoteEntry ? '/notes' : `/books/${event.book_id}`"
+            class="back-btn"
+            :title="isNoteEntry ? '返回笔记汇总' : '返回所属事件簿'"
+          >
             ←
           </NuxtLink>
           <select
@@ -747,14 +794,24 @@ function isTodoOverdue(todo: TodoItem): boolean {
 
         <div class="doc-actions">
           <span v-if="isDirty" class="dirty-dot" title="有未保存更改" />
-          <button
-            type="button"
-            class="btn-secondary btn-sm"
-            :disabled="archivingEvent"
-            @click="toggleArchiveEvent"
-          >
-            {{ event.is_archived ? '取消归档' : '✓ 搞定归档' }}
-          </button>
+          <template v-if="!isNoteEntry">
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              :disabled="archivingEvent"
+              @click="toggleArchiveEvent"
+            >
+              {{ event.is_archived ? '取消归档' : '✓ 搞定归档' }}
+            </button>
+            <button
+              type="button"
+              class="btn-secondary btn-sm"
+              :disabled="convertingToNote"
+              @click="convertToNote"
+            >
+              {{ convertingToNote ? '转化中…' : '转化为笔记' }}
+            </button>
+          </template>
           <button
             type="button"
             class="btn-text"
@@ -802,7 +859,8 @@ function isTodoOverdue(todo: TodoItem): boolean {
         <div class="doc-meta-line">
           <span class="meta-time">{{ formatDateTime(event.created_at) }}</span>
           <span class="meta-sep">·</span>
-          <span v-if="event.is_archived" class="mode-pill success">已搞定归档</span>
+          <span v-if="isNoteEntry" class="mode-pill success">笔记</span>
+          <span v-else-if="event.is_archived" class="mode-pill success">已搞定归档</span>
           <span class="mode-pill" :class="aiStatusBadge.cls">{{ aiStatusBadge.label }}</span>
 
           <span v-if="selectedTagObjects.length || newTags.length" class="meta-sep">·</span>
@@ -860,45 +918,81 @@ function isTodoOverdue(todo: TodoItem): boolean {
           </div>
         </div>
 
-        <!-- AI 摘要阅读卡片 -->
-        <section v-if="form.ai_summary || editingSummary" class="doc-summary-callout">
+        <!-- AI 总结与关键信息（列表简洁摘要 + 详情结构化 Markdown） -->
+        <section v-if="form.ai_brief || form.ai_summary || editingSummary" class="doc-summary-callout">
           <div class="callout-head">
-            <span class="callout-title">✦ AI 总结</span>
+            <span class="callout-title">✦ AI 总结与关键信息</span>
             <button
               type="button"
               class="btn-text btn-sm"
               @click="editingSummary = !editingSummary"
             >
-              {{ editingSummary ? '完成' : '编辑' }}
+              {{ editingSummary ? '预览' : '编辑' }}
+            </button>
+          </div>
+          <template v-if="editingSummary">
+            <input
+              v-model="form.ai_brief"
+              type="text"
+              maxlength="300"
+              class="input callout-brief-input"
+              placeholder="一句话简洁总结（展示在事件列表页）"
+            >
+            <textarea
+              v-model="form.ai_summary"
+              rows="6"
+              maxlength="5000"
+              class="callout-textarea"
+              placeholder="详细总结与关键信息（支持 Markdown）：&#10;### 关键信息&#10;- **时间**：...&#10;- **地点**：...&#10;- **账号 / 邮箱**：`...`"
+            />
+          </template>
+          <template v-else>
+            <p v-if="form.ai_brief" class="callout-brief" @dblclick="editingSummary = true">
+              {{ form.ai_brief }}
+            </p>
+            <MarkdownView
+              v-if="form.ai_summary"
+              :content="form.ai_summary"
+              class="callout-md"
+              @dblclick="editingSummary = true"
+            />
+          </template>
+        </section>
+
+        <!-- 沉浸式笔记正文（支持 Markdown 书写与实时预览） -->
+        <section class="doc-body-section">
+          <div class="note-body-head">
+            <span class="note-body-label">笔记正文 · Markdown</span>
+            <button
+              v-if="form.note.trim()"
+              type="button"
+              class="btn-text btn-sm"
+              @click="editingNote ? (editingNote = false) : startEditingNote()"
+            >
+              {{ editingNote ? '预览' : '编辑' }}
             </button>
           </div>
           <textarea
-            v-if="editingSummary"
-            v-model="form.ai_summary"
-            rows="3"
-            maxlength="5000"
-            class="callout-textarea"
-            placeholder="填写或润色图片总结..."
-          />
-          <p v-else class="callout-text" @dblclick="editingSummary = true">
-            {{ form.ai_summary }}
-          </p>
-        </section>
-
-        <!-- 沉浸式笔记正文（无边框自由书写） -->
-        <section class="doc-body-section">
-          <textarea
+            v-if="editingNote || !form.note.trim()"
             ref="noteTextareaRef"
             v-model="form.note"
             maxlength="5000"
             class="doc-note-editor"
-            placeholder="在这里继续补充笔记内容、会议纪要或思考……（直接 ⌘V 粘贴图片或音频可附加到下方）"
+            placeholder="在这里书写 Markdown 笔记、会议纪要或补充关键信息（支持 ### 标题、**加粗**、- 列表、`账号/邮箱`、表格）……&#10;直接 ⌘V 粘贴图片或音频可附加到下方"
             @input="autoResizeNote"
           />
+          <div
+            v-else
+            class="doc-note-preview"
+            title="双击编辑 Markdown 原文"
+            @dblclick="startEditingNote"
+          >
+            <MarkdownView :content="form.note" />
+          </div>
         </section>
 
-        <!-- 待办清单主角区 -->
-        <section class="doc-section">
+        <!-- 待办清单主角区（仅「事件」展示；转化为笔记后待办已融入正文记录） -->
+        <section v-if="!isNoteEntry" class="doc-section">
           <div class="section-head">
             <h2 class="section-title">待办清单</h2>
             <span v-if="event.todos.length" class="section-count mono">
@@ -1467,11 +1561,27 @@ function isTodoOverdue(todo: TodoItem): boolean {
   color: var(--accent-blue);
 }
 
-.callout-text {
+.callout-brief {
   font-size: 13.5px;
-  line-height: 1.75;
-  color: var(--ink-2);
-  white-space: pre-wrap;
+  font-weight: 500;
+  color: var(--ink-1);
+  line-height: 1.6;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+  cursor: text;
+}
+
+.callout-brief:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.callout-brief-input {
+  background: var(--bg-surface);
+  font-size: 13px;
+}
+
+.callout-md {
   cursor: text;
 }
 
@@ -1481,10 +1591,10 @@ function isTodoOverdue(todo: TodoItem): boolean {
   border-radius: 8px;
   background: var(--bg-surface);
   color: var(--ink-1);
-  padding: 8px 10px;
-  font-size: 13.5px;
+  padding: 10px 12px;
+  font-size: 13px;
   line-height: 1.7;
-  font-family: var(--sans);
+  font-family: var(--mono);
   resize: vertical;
   outline: none;
 }
@@ -1492,6 +1602,27 @@ function isTodoOverdue(todo: TodoItem): boolean {
 /* 沉浸式笔记正文 */
 .doc-body-section {
   padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-body-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.note-body-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+.doc-note-preview {
+  padding: 4px 0 6px;
+  cursor: text;
 }
 
 .doc-note-editor {
@@ -1876,13 +2007,53 @@ function isTodoOverdue(todo: TodoItem): boolean {
 }
 
 @media (max-width: 720px) {
+  .doc-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+
+  .doc-crumb {
+    justify-content: flex-start;
+  }
+
+  .doc-actions {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .doc-canvas {
+    margin: 10px auto 24px;
+    gap: 14px;
+  }
+
   .doc-title-input {
-    font-size: 22px;
+    font-size: 21px;
+  }
+
+  .doc-summary-callout {
+    padding: 12px 13px;
+  }
+
+  .note-todo-row {
+    padding: 10px 6px;
+  }
+
+  .add-todo-line {
+    flex-wrap: wrap;
   }
 
   .todo-edit-grid,
   .new-todo-extras {
     grid-template-columns: 1fr;
+  }
+
+  .photo-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .gallery-hover-bar {

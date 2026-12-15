@@ -114,6 +114,7 @@ class EventBookItem(BaseModel):
     visibility: Literal["private", "shared"]
     sort_order: int
     event_count: int = 0
+    note_count: int = 0
     pending_todo_count: int = 0
     tag_count: int = 0
     created_at: datetime
@@ -196,11 +197,13 @@ class EventItem(BaseModel):
     id: UUID
     book_id: UUID
     book_name: str = ""
+    entry_type: Literal["event", "note"] = "event"
     source: str
     title: str
     note: str
     save_mode: Literal["raw", "ai"]
     ai_status: Literal["none", "pending", "processing", "completed", "failed"]
+    ai_brief: str = ""
     ai_summary: str
     ai_error: str
     ai_provider_id: UUID | None = None
@@ -209,6 +212,7 @@ class EventItem(BaseModel):
     ai_duration_ms: int = 0
     is_archived: bool = False
     archived_at: datetime | None = None
+    converted_to_note_at: datetime | None = None
     images: list[EventImageItem] = Field(default_factory=list)
     audios: list[EventAudioItem] = Field(default_factory=list)
     tags: list[EventTagRef] = Field(default_factory=list)
@@ -227,6 +231,7 @@ class EventListResponse(BaseModel):
 class EventUpdateRequest(BaseModel):
     title: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=5000)
+    ai_brief: str | None = Field(default=None, max_length=300)
     ai_summary: str | None = Field(default=None, max_length=5000)
     book_id: UUID | None = None
     tag_ids: list[UUID] | None = None

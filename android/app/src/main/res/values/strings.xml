@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FlyTodo</string>
+    <string name="share_to_flytodo">记入 FlyTodo</string>
+    <string name="shortcut_camera_short">拍照快记</string>
+    <string name="shortcut_camera_long">拍照或传图记录到 FlyTodo</string>
+    <string name="shortcut_audio_short">录音快记</string>
+    <string name="shortcut_audio_long">立即录制语音事件到 FlyTodo</string>
+    <string name="shortcut_note_short">新建事件</string>
+    <string name="shortcut_note_long">新建完整图文/Markdown 事件</string>
+</resources>

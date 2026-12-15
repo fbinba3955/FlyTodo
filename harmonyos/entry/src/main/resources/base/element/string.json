@@ -1,0 +1,32 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "FlyTodo 纯血鸿蒙原生客户端"
+    },
+    {
+      "name": "entry_ability_desc",
+      "value": "FlyTodo 主应用入口"
+    },
+    {
+      "name": "entry_ability_label",
+      "value": "FlyTodo"
+    },
+    {
+      "name": "share_ability_desc",
+      "value": "从系统分享快速记录到 FlyTodo"
+    },
+    {
+      "name": "share_to_flytodo_label",
+      "value": "保存到 FlyTodo"
+    },
+    {
+      "name": "perm_microphone_reason",
+      "value": "用于现场录制语音事件并附加到事件簿"
+    },
+    {
+      "name": "perm_reminder_reason",
+      "value": "用于按时触发待办事项到期提醒"
+    }
+  ]
+}

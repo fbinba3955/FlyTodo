@@ -834,9 +834,10 @@ onMounted(async () => {
   background: color-mix(in srgb, var(--red) 16%, transparent);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .settings-page {
-    padding: 16px;
+    padding: 2px 0 16px;
+    gap: 14px;
   }
 
   .theme-grid,
@@ -848,6 +849,7 @@ onMounted(async () => {
   .session-row {
     flex-direction: column;
     align-items: flex-start;
+    gap: 8px;
   }
 }
 </style>

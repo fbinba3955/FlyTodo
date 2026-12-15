@@ -26,9 +26,13 @@ const book = ref<EventBookDetail | null>(null)
 const loadingBook = ref(true)
 const loadError = ref('')
 
-const activeTab = ref<'events' | 'todos'>('events')
+const activeTab = ref<'events' | 'todos' | 'notes'>('events')
 const archiveFilter = ref<'active' | 'archived'>('active')
 const archivingEventId = ref<string | null>(null)
+const convertingEventId = ref<string | null>(null)
+const pendingDeleteEvent = ref<EventItem | null>(null)
+const deleteEventTodos = ref(true)
+const deletingEvent = ref(false)
 const selectedTagIds = ref<string[]>([])
 const searchQuery = ref('')
 
@@ -39,6 +43,11 @@ const eventsPage = ref(1)
 const pageSize = 20
 const loadingEvents = ref(false)
 const analyzingEventId = ref<string | null>(null)
+
+// 事件簿下的笔记
+const bookNotes = ref<EventItem[]>([])
+const bookNotesTotal = ref(0)
+const loadingNotes = ref(false)
 
 // 待办清单
 const todos = ref<TodoItem[]>([])
@@ -121,6 +130,29 @@ function eventDisplayTitle(ev: EventItem): string {
     return line.length > 36 ? `${line.slice(0, 36)}...` : line
   }
   return `事件记录 · ${formatDateTime(ev.created_at)}`
+}
+
+function eventListBrief(ev: EventItem): string {
+  if (ev.ai_brief && ev.ai_brief.trim()) return ev.ai_brief.trim()
+  if (!ev.ai_summary || !ev.ai_summary.trim()) return ''
+  const lines = ev.ai_summary.replace(/\r\n?/g, '\n').split('\n').map(l => l.trim())
+  const picked: string[] = []
+  for (const line of lines) {
+    if (!line || line.startsWith('#') || line.startsWith('```') || line.startsWith('|') || /^[-*_]{3,}$/.test(line)) {
+      if (picked.length) break
+      continue
+    }
+    const clean = line
+      .replace(/^[-*•>]\s+/, '')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+      .replace(/[`*_~]+/g, '')
+      .trim()
+    if (!clean) continue
+    picked.push(clean)
+    if (picked.join(' ').length >= 90 || picked.length >= 2) break
+  }
+  const text = picked.join(' ').trim()
+  return text.length > 120 ? `${text.slice(0, 119)}…` : text
 }
 
 function aiStatusInfo(ev: EventItem): { label: string; cls: string } {
@@ -229,6 +261,60 @@ async function loadTodos(silent = false) {
   }
 }
 
+async function loadBookNotes(silent = false) {
+  if (!bookId.value) return
+  if (!silent) loadingNotes.value = true
+  try {
+    const query: Record<string, string | number> = {
+      book_id: bookId.value,
+      entry_type: 'note',
+      archived: 'all',
+      page: 1,
+      page_size: 50,
+    }
+    if (selectedTagIds.value.length > 0) {
+      query.tag_ids = selectedTagIds.value.join(',')
+    }
+    if (searchQuery.value.trim()) {
+      query.q = searchQuery.value.trim()
+    }
+    const res = await apiFetch<EventListResponse>('/api/v1/events', { query })
+    bookNotesTotal.value = res.total
+    bookNotes.value = res.items
+  }
+  catch (err) {
+    if (!silent) toast.error(getErrMsg(err, '加载笔记列表失败'))
+  }
+  finally {
+    if (!silent) loadingNotes.value = false
+  }
+}
+
+async function convertEventToNote(ev: EventItem) {
+  if (convertingEventId.value) return
+  const todoCount = ev.todos.length
+  convertingEventId.value = ev.id
+  try {
+    await apiFetch<EventItem>(`/api/v1/events/${ev.id}/convert-to-note`, {
+      method: 'POST',
+    })
+    events.value = events.value.filter(item => item.id !== ev.id)
+    eventsTotal.value = Math.max(0, eventsTotal.value - 1)
+    await Promise.all([loadBookDetail(true), loadBookNotes(true), loadTodos(true), refreshBooks()])
+    toast.success(
+      todoCount > 0
+        ? `已转化为笔记，${todoCount} 条待办已转为普通记录`
+        : '已转化为笔记',
+    )
+  }
+  catch (err) {
+    toast.error(getErrMsg(err, '转化为笔记失败'))
+  }
+  finally {
+    convertingEventId.value = null
+  }
+}
+
 async function toggleEventArchive(ev: EventItem) {
   archivingEventId.value = ev.id
   const targetArchived = !ev.is_archived
@@ -259,10 +345,45 @@ function setArchiveFilter(next: 'active' | 'archived') {
   loadEvents(1)
 }
 
+function openDeleteEventModal(ev: EventItem) {
+  pendingDeleteEvent.value = ev
+  deleteEventTodos.value = true
+}
+
+async function confirmDeleteEvent() {
+  const target = pendingDeleteEvent.value
+  if (!target || deletingEvent.value) return
+  deletingEvent.value = true
+  try {
+    await apiFetch(`/api/v1/events/${target.id}`, {
+      method: 'DELETE',
+      query: { delete_todos: deleteEventTodos.value },
+    })
+    events.value = events.value.filter(item => item.id !== target.id)
+    if (target.entry_type === 'note') {
+      bookNotes.value = bookNotes.value.filter(item => item.id !== target.id)
+      bookNotesTotal.value = Math.max(0, bookNotesTotal.value - 1)
+    }
+    else {
+      eventsTotal.value = Math.max(0, eventsTotal.value - 1)
+    }
+    pendingDeleteEvent.value = null
+    toast.success(target.entry_type === 'note' ? '笔记已删除' : '事件已删除')
+    await Promise.all([loadBookDetail(true), loadBookNotes(true), loadTodos(true), refreshBooks()])
+  }
+  catch (err) {
+    toast.error(getErrMsg(err, '删除事件失败'))
+  }
+  finally {
+    deletingEvent.value = false
+  }
+}
+
 async function refreshAll(silent = false) {
   await Promise.all([
     loadBookDetail(silent),
     loadEvents(1, false, silent),
+    loadBookNotes(silent),
     loadTodos(silent),
   ])
 }
@@ -289,6 +410,7 @@ watch(
     if (searchDebounce !== null) window.clearTimeout(searchDebounce)
     searchDebounce = window.setTimeout(() => {
       loadEvents(1, false)
+      loadBookNotes()
       loadTodos()
     }, 260)
   },
@@ -298,6 +420,7 @@ watch(
   () => selectedTagIds.value.join(','),
   () => {
     loadEvents(1, false)
+    loadBookNotes()
     loadTodos()
   },
 )
@@ -345,7 +468,7 @@ async function handleEventCreated() {
 
 async function handleBookSaved(saved: EventBookItem) {
   if (saved.id === bookId.value) {
-    await loadBookDetail(true)
+    await Promise.all([loadBookDetail(true), loadEvents(1, false, true)])
   }
   await refreshBooks()
 }
@@ -607,13 +730,22 @@ async function deleteBookTag(tag: TagItem) {
                 <span>·</span>
                 <span>{{ book.pending_todo_count }} 项未完成待办</span>
                 <span>·</span>
-                <span>{{ book.tags.length }} 个标签</span>
+                <button type="button" class="book-stat-link" @click="activeTab = 'notes'">
+                  {{ book.note_count || 0 }} 篇笔记
+                </button>
+                <span>·</span>
+                <button type="button" class="book-stat-link" @click="showTagModal = true">
+                  {{ book.tags.length }} 个标签
+                </button>
               </div>
             </div>
           </div>
 
           <div class="header-actions">
-            <button class="btn-secondary" @click="openBookModal(book)">
+            <button type="button" class="btn-secondary" @click="showTagModal = true">
+              # 管理标签
+            </button>
+            <button type="button" class="btn-secondary" @click="openBookModal(book)">
               编辑事件簿
             </button>
             <button
@@ -670,12 +802,15 @@ async function deleteBookTag(tag: TagItem) {
                 已归档
               </button>
             </div>
-            <div class="seg">
+            <div class="seg book-view-seg">
               <button :class="{ active: activeTab === 'events' }" @click="activeTab = 'events'">
                 事件流 ({{ eventsTotal }})
               </button>
               <button :class="{ active: activeTab === 'todos' }" @click="activeTab = 'todos'">
                 待办清单 ({{ todos.length }})
+              </button>
+              <button :class="{ active: activeTab === 'notes' }" @click="activeTab = 'notes'">
+                笔记 ({{ bookNotesTotal }})
               </button>
             </div>
           </div>
@@ -742,6 +877,14 @@ async function deleteBookTag(tag: TagItem) {
                     {{ ev.is_archived ? '取消归档' : '✓ 搞定' }}
                   </button>
                   <button
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    :disabled="convertingEventId === ev.id"
+                    @click="convertEventToNote(ev)"
+                  >
+                    {{ convertingEventId === ev.id ? '转化中...' : '转化为笔记' }}
+                  </button>
+                  <button
                     v-if="!ev.is_archived && (ev.ai_status === 'none' || ev.ai_status === 'failed')"
                     class="btn-text accent"
                     :disabled="analyzingEventId === ev.id"
@@ -752,6 +895,13 @@ async function deleteBookTag(tag: TagItem) {
                   <NuxtLink :to="`/events/${ev.id}`" class="btn-text">
                     打开
                   </NuxtLink>
+                  <button
+                    type="button"
+                    class="btn-text danger"
+                    @click="openDeleteEventModal(ev)"
+                  >
+                    删除
+                  </button>
                 </div>
               </div>
 
@@ -775,14 +925,12 @@ async function deleteBookTag(tag: TagItem) {
               <!-- 音频附件 -->
               <EventAudioList v-if="ev.audios && ev.audios.length > 0" :audios="ev.audios" :compact="true" />
 
-              <!-- 用户简介 -->
-              <div v-if="ev.note" class="note-text">
-                <span class="note-label">简介：</span>{{ ev.note }}
+              <!-- 列表项正文：有 AI 总结展示简洁摘要，原样保存/无总结展示正文内容（支持 Markdown） -->
+              <div v-if="eventListBrief(ev)" class="brief-text">
+                {{ eventListBrief(ev) }}
               </div>
-
-              <!-- AI 总结 -->
-              <div v-if="ev.ai_summary" class="summary-text">
-                {{ ev.ai_summary }}
+              <div v-else-if="ev.note" class="note-md-box">
+                <MarkdownView :content="ev.note" :compact="true" />
               </div>
 
               <!-- AI 失败原因 -->
@@ -824,7 +972,7 @@ async function deleteBookTag(tag: TagItem) {
         </section>
 
         <!-- Tab 2: 待办清单 -->
-        <section v-else class="todo-board">
+        <section v-else-if="activeTab === 'todos'" class="todo-board">
           <!-- 快速新增待办 -->
           <form class="quick-todo-form" @submit.prevent="createQuickTodo">
             <input
@@ -946,6 +1094,97 @@ async function deleteBookTag(tag: TagItem) {
               </div>
             </div>
           </div>
+        </section>
+
+        <!-- Tab 3: 事件簿下的笔记 -->
+        <section v-else class="event-feed">
+          <div v-if="loadingNotes && !bookNotes.length" class="state-box">
+            正在加载笔记...
+          </div>
+
+          <div v-else-if="!bookNotes.length" class="empty-card">
+            <p class="empty-title">
+              {{ selectedTagIds.length || searchQuery ? '没有符合筛选条件的笔记' : '该事件簿还没有笔记' }}
+            </p>
+            <p class="empty-desc">
+              可在事件流卡片上点击「转化为笔记」将事件与待办一键沉淀到这里，或直接新建笔记。
+            </p>
+            <div class="empty-actions">
+              <button
+                type="button"
+                class="btn-primary"
+                @click="openComposer({ bookId, entryType: 'note' })"
+              >
+                + 新建笔记
+              </button>
+              <NuxtLink to="/notes" class="btn-secondary">
+                查看全部笔记汇总
+              </NuxtLink>
+            </div>
+          </div>
+
+          <template v-else>
+            <article v-for="noteEv in bookNotes" :key="noteEv.id" class="event-block">
+              <div class="event-top">
+                <div class="event-head-main">
+                  <NuxtLink :to="`/events/${noteEv.id}`" class="event-title">
+                    {{ eventDisplayTitle(noteEv) }}
+                  </NuxtLink>
+                  <div class="event-meta">
+                    <span>{{ formatDateTime(noteEv.converted_to_note_at || noteEv.created_at) }}</span>
+                    <span>·</span>
+                    <span class="mode-pill success">笔记</span>
+                    <span
+                      v-for="tag in noteEv.tags"
+                      :key="tag.id"
+                      class="meta-tag"
+                      :style="{ color: tag.color || 'var(--accent-blue)' }"
+                    >
+                      #{{ tag.name }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="event-actions">
+                  <NuxtLink :to="`/events/${noteEv.id}`" class="btn-secondary btn-sm">
+                    打开
+                  </NuxtLink>
+                  <button
+                    type="button"
+                    class="btn-text danger"
+                    @click="openDeleteEventModal(noteEv)"
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="noteEv.images.length" class="photo-row">
+                <button
+                  v-for="(img, idx) in noteEv.images"
+                  :key="img.id"
+                  type="button"
+                  class="photo-thumb"
+                  @click="openLightbox(noteEv.images, idx)"
+                >
+                  <img
+                    :src="resolveAssetUrl(img.thumb_url || img.original_url)"
+                    :alt="img.original_filename || `图片 ${idx + 1}`"
+                    loading="lazy"
+                  >
+                </button>
+              </div>
+
+              <EventAudioList v-if="noteEv.audios && noteEv.audios.length > 0" :audios="noteEv.audios" :compact="true" />
+
+              <div v-if="eventListBrief(noteEv)" class="brief-text">
+                {{ eventListBrief(noteEv) }}
+              </div>
+              <div v-else-if="noteEv.note" class="note-md-box">
+                <MarkdownView :content="noteEv.note" :compact="true" />
+              </div>
+            </article>
+          </template>
         </section>
       </template>
     </div>
@@ -1086,6 +1325,35 @@ async function deleteBookTag(tag: TagItem) {
           </div>
         </div>
       </div>
+      <!-- 删除事件确认弹窗 -->
+      <div v-if="pendingDeleteEvent" class="modal-mask" @click.self="pendingDeleteEvent = null">
+        <div class="modal-panel">
+          <div class="modal-head">
+            <h3 class="modal-title">删除事件「{{ eventDisplayTitle(pendingDeleteEvent) }}」</h3>
+            <button type="button" class="btn-text" @click="pendingDeleteEvent = null">关闭</button>
+          </div>
+          <p class="modal-desc">
+            删除后，该事件关联的原始图片与音频将一并从存储清理且不可恢复。
+          </p>
+          <label v-if="pendingDeleteEvent.todos.length > 0" class="delete-checkbox-row">
+            <input v-model="deleteEventTodos" type="checkbox">
+            <span>同时删除关联的 {{ pendingDeleteEvent.todos.length }} 条待办事项</span>
+          </label>
+          <div class="modal-foot">
+            <button type="button" class="btn-secondary" @click="pendingDeleteEvent = null">
+              取消
+            </button>
+            <button
+              type="button"
+              class="btn-danger"
+              :disabled="deletingEvent"
+              @click="confirmDeleteEvent"
+            >
+              {{ deletingEvent ? '删除中...' : '确认删除' }}
+            </button>
+          </div>
+        </div>
+      </div>
     </Teleport>
   </AppShell>
 </template>
@@ -1181,6 +1449,19 @@ async function deleteBookTag(tag: TagItem) {
   font-size: 11.5px;
   color: var(--ink-3);
   margin-top: 4px;
+}
+
+.book-stat-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--accent-blue);
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.book-stat-link:hover {
+  text-decoration: underline;
 }
 
 .header-actions {
@@ -1448,23 +1729,18 @@ async function deleteBookTag(tag: TagItem) {
   object-fit: cover;
 }
 
-.note-text {
-  font-size: 12.5px;
-  color: var(--ink-2);
-  white-space: pre-wrap;
+.note-md-box {
+  padding: 2px 0 2px 11px;
+  border-left: 2px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
-.note-label {
+.note-md-label {
+  font-size: 11px;
+  font-weight: 500;
   color: var(--ink-3);
-}
-
-.summary-text {
-  font-size: 12.5px;
-  color: var(--ink-2);
-  padding-left: 11px;
-  border-left: 2px solid var(--accent-blue);
-  line-height: 1.65;
-  white-space: pre-wrap;
 }
 
 .ai-error-box {
@@ -1811,6 +2087,15 @@ async function deleteBookTag(tag: TagItem) {
   padding-top: 4px;
 }
 
+.delete-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-1);
+  cursor: pointer;
+}
+
 .strategy-stack {
   display: flex;
   flex-direction: column;
@@ -1994,17 +2279,122 @@ async function deleteBookTag(tag: TagItem) {
   color: var(--red);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .book-page {
-    padding: 16px;
+    padding: 2px 0 16px;
+    gap: 14px;
   }
 
-  .search-input {
+  .book-header {
+    gap: 12px;
+    padding-bottom: 14px;
+  }
+
+  .header-actions {
     width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .header-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .tag-bar {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .tag-bar::-webkit-scrollbar {
+    display: none;
   }
 
   .toolbar-right {
     width: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .search-input {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .toolbar-right .seg {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .toolbar-right .seg.book-view-seg {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .event-actions {
+    width: 100%;
+    justify-content: flex-end;
+    padding-top: 6px;
+    border-top: 1px dashed var(--line);
+    flex-wrap: wrap;
+  }
+
+  .photo-thumb {
+    width: calc((100% - 16px) / 3);
+    max-width: 116px;
+    height: 76px;
+  }
+
+  .todo-name {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .quick-todo-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .quick-title-input,
+  .quick-select,
+  .quick-date {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .board-todo-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .board-todo-controls {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .control-date {
+    flex: 1;
+    width: auto;
+  }
+
+  .modal-mask {
+    padding: 0;
+    align-items: flex-end;
+  }
+
+  .modal-panel,
+  .modal-lg {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    border-bottom: none;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>
