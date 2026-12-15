@@ -40,6 +40,24 @@ export class MediaUrlHelper {
     return full
   }
 
+  static resolveBookCoverUrl(
+    coverThumbUrl?: string | null,
+    coverUrl?: string | null,
+    updatedAt?: string | null
+  ): string {
+    const raw = (coverThumbUrl && coverThumbUrl.trim().length > 0) ? coverThumbUrl : coverUrl
+    const resolved = MediaUrlHelper.resolveDisplayUrl(raw)
+    if (!resolved) {
+      return ''
+    }
+    const ver = (updatedAt || '').trim()
+    if (!ver) {
+      return resolved
+    }
+    const sep = resolved.indexOf('?') >= 0 ? '&' : '?'
+    return `${resolved}${sep}v=${encodeURIComponent(ver)}`
+  }
+
   static stripQuery(url: string): string {
     const qIdx = url.indexOf('?')
     return qIdx >= 0 ? url.substring(0, qIdx) : url

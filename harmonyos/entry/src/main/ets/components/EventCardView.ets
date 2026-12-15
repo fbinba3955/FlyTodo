@@ -26,8 +26,13 @@ export struct EventCardView {
       return this.event.title.trim()
     }
     if (this.event.note && this.event.note.trim().length > 0) {
-      const firstLine = this.event.note.trim().split('\n')[0]
-      return firstLine.length > 36 ? `${firstLine.substring(0, 36)}…` : firstLine
+      const lines = this.event.note.split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim()
+        if (trimmed.length > 0) {
+          return trimmed.length > 42 ? `${trimmed.substring(0, 42)}…` : trimmed
+        }
+      }
     }
     if (this.event.images.length > 0) {
       return `图片记录 (${this.event.images.length} 张)`
@@ -36,6 +41,22 @@ export struct EventCardView {
       return `语音记录 (${this.event.audios.length} 段)`
     }
     return DateTimeUtil.formatRelativeTime(this.event.created_at) || '未命名事件'
+  }
+
+  private getSingleLineAiBrief(): string {
+    if (this.event.ai_brief && this.event.ai_brief.trim().length > 0) {
+      return this.event.ai_brief.trim().replace(/\s+/g, ' ')
+    }
+    if (this.event.ai_summary && this.event.ai_summary.trim().length > 0) {
+      const lines = this.event.ai_summary.split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        const trimmed = lines[i].trim()
+        if (trimmed.length > 0) {
+          return trimmed
+        }
+      }
+    }
+    return ''
   }
 
   private getAiStatusText(): string {
@@ -59,7 +80,7 @@ export struct EventCardView {
   private getAiStatusColor(): ResourceColor {
     switch (this.event.ai_status) {
       case 'completed':
-        return $r('app.color.color_on_brand_container')
+        return $r('app.color.accent_blue')
       case 'processing':
       case 'pending':
         return $r('app.color.color_warning')
@@ -73,7 +94,7 @@ export struct EventCardView {
   private getAiStatusBg(): ResourceColor {
     switch (this.event.ai_status) {
       case 'completed':
-        return $r('app.color.color_brand_container')
+        return $r('app.color.accent_blue_soft')
       case 'processing':
       case 'pending':
         return $r('app.color.color_warning_container')
@@ -84,15 +105,6 @@ export struct EventCardView {
     }
   }
 
-  private hasAiBrief(): boolean {
-    return this.event.ai_brief !== undefined && this.event.ai_brief.trim().length > 0
-  }
-
-  private hasAiSummaryOnly(): boolean {
-    return !this.hasAiBrief() && this.event.ai_status === 'completed' &&
-      this.event.ai_summary !== undefined && this.event.ai_summary.trim().length > 0
-  }
-
   private getVisibleTodos(): TodoItem[] {
     if (!this.event.todos || this.event.todos.length === 0) {
       return []
@@ -100,197 +112,102 @@ export struct EventCardView {
     return this.event.todos.slice(0, 3)
   }
 
-  private getImageColumns(): number {
-    const count = this.event.images.length
-    if (count <= 1) {
-      return 1
-    }
-    if (count === 2 || count === 4) {
-      return 2
-    }
-    return 3
-  }
-
   @Builder
-  private buildImageGrid() {
-    if (this.event.images.length === 1) {
-      Image(MediaUrlHelper.resolveDisplayUrl(this.event.images[0].thumb_url))
-        .width('100%')
-        .height(196)
-        .objectFit(ImageFit.Cover)
-        .borderRadius(12)
-        .backgroundColor($r('app.color.bg_subtle'))
-        .onClick(() => {
-          this.onImageClick(this.event.images, 0)
-        })
-    } else if (this.event.images.length > 1) {
-      Grid() {
-        ForEach(this.event.images.slice(0, 9), (img: EventImageItem, idx: number) => {
-          GridItem() {
-            Image(MediaUrlHelper.resolveDisplayUrl(img.thumb_url))
-              .width('100%')
-              .height(this.getImageColumns() === 2 ? 128 : 96)
-              .objectFit(ImageFit.Cover)
-              .borderRadius(10)
-              .backgroundColor($r('app.color.bg_subtle'))
-              .onClick(() => {
-                this.onImageClick(this.event.images, idx)
-              })
-          }
+  private buildImageStrip() {
+    Scroll() {
+      Row({ space: 8 }) {
+        ForEach(this.event.images, (img: EventImageItem, idx: number) => {
+          Image(MediaUrlHelper.resolveDisplayUrl(img.thumb_url))
+            .width(72)
+            .height(72)
+            .borderRadius(12)
+            .objectFit(ImageFit.Cover)
+            .backgroundColor($r('app.color.bg_subtle'))
+            .clickEffect({ scale: 0.96, level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              this.onImageClick(this.event.images, idx)
+            })
         }, (img: EventImageItem) => img.id)
       }
-      .columnsTemplate(this.getImageColumns() === 2 ? '1fr 1fr' : '1fr 1fr 1fr')
-      .columnsGap(6)
-      .rowsGap(6)
-      .width('100%')
+      .justifyContent(FlexAlign.Start)
     }
+    .scrollable(ScrollDirection.Horizontal)
+    .scrollBar(BarState.Off)
+    .align(Alignment.Start)
+    .width('100%')
   }
 
   build() {
-    Column({ space: 10 }) {
-      // Header Row: Title + Top-right Archive & Delete actions
-      Row({ space: 6 }) {
-        Column({ space: 4 }) {
-          Text(this.getDisplayTitle())
-            .fontSize(16)
-            .fontWeight(600)
-            .fontColor($r('app.color.color_text_primary'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .width('100%')
+    Column({ space: 8 }) {
+      // 1. Title Row (clean, optional compact book badge on right; no action buttons here)
+      Row({ space: 8 }) {
+        Text(this.getDisplayTitle())
+          .fontSize(15.5)
+          .lineHeight(22)
+          .fontWeight(600)
+          .fontColor(!this.isNoteEntry() && this.event.is_archived
+            ? $r('app.color.color_text_secondary')
+            : $r('app.color.color_text_primary'))
+          .textAlign(TextAlign.Start)
+          .maxLines(2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
 
-          Row({ space: 6 }) {
-            if (this.isNoteEntry()) {
-              Text('笔记')
-                .fontSize(10.5)
-                .fontWeight(FontWeight.Bold)
-                .fontColor($r('app.color.color_on_brand_container'))
-                .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-                .borderRadius(999)
-                .backgroundColor($r('app.color.color_brand_container'))
-            }
-
-            if (this.showBookBadge && this.event.book_name) {
-              Text(this.event.book_name)
-                .fontSize(11)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.color_text_secondary'))
-                .padding({ left: 7, right: 7, top: 2, bottom: 2 })
-                .borderRadius(999)
-                .backgroundColor($r('app.color.bg_subtle'))
-                .maxLines(1)
-            }
-
-            Text(DateTimeUtil.formatRelativeTime(this.event.created_at))
-              .fontSize(12)
-              .fontColor($r('app.color.color_text_tertiary'))
-
-            Row({ space: 4 }) {
-              if (this.event.ai_status === 'processing' || this.event.ai_status === 'pending') {
-                LoadingProgress()
-                  .width(12)
-                  .height(12)
-                  .color(this.getAiStatusColor())
-              }
-              Text(this.getAiStatusText())
-                .fontSize(11)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(this.getAiStatusColor())
-            }
-            .padding({ left: 7, right: 7, top: 2, bottom: 2 })
+        if (this.showBookBadge && this.event.book_name) {
+          Text(this.event.book_name)
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.color_text_secondary'))
+            .padding({ left: 7, right: 7, top: 2.5, bottom: 2.5 })
             .borderRadius(999)
-            .backgroundColor(this.getAiStatusBg())
-          }
-        }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
-
-        // Top-right actions: Events have [✓ 搞定 / 恢复] + [转笔记] + [删除]; Notes only have [删除]
-        Row({ space: 4 }) {
-          if (!this.isNoteEntry()) {
-            Button({ type: ButtonType.Normal }) {
-              Row({ space: 3 }) {
-                SymbolGlyph(this.event.is_archived ? $r('sys.symbol.arrow_counterclockwise') : $r('sys.symbol.checkmark'))
-                  .fontSize(12)
-                  .fontColor([this.event.is_archived ? $r('app.color.color_brand') : $r('app.color.color_success')])
-                Text(this.event.is_archived ? '恢复' : '搞定')
-                  .fontSize(11.5)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(this.event.is_archived ? $r('app.color.color_brand') : $r('app.color.color_success'))
-              }
-              .padding({ left: 8, right: 8, top: 6, bottom: 6 })
-            }
-            .height(32)
-            .backgroundColor(this.event.is_archived ? $r('app.color.color_brand_container') : $r('app.color.color_success_container'))
-            .borderRadius(16)
-            .clickEffect({ scale: 0.94, level: ClickEffectLevel.LIGHT })
-            .onClick(() => {
-              HapticUtil.click()
-              this.onArchiveClick()
-            })
-
-            Button({ type: ButtonType.Normal }) {
-              Text('转笔记')
-                .fontSize(11.5)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.color_on_brand_container'))
-                .padding({ left: 8, right: 8, top: 6, bottom: 6 })
-            }
-            .height(32)
-            .backgroundColor($r('app.color.color_brand_container'))
-            .borderRadius(16)
-            .clickEffect({ scale: 0.94, level: ClickEffectLevel.LIGHT })
-            .onClick(() => {
-              HapticUtil.soft()
-              this.onConvertToNote()
-            })
-          }
-
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.trash'))
-              .fontSize(15)
-              .fontColor([$r('app.color.color_text_tertiary')])
-          }
-          .width(34)
-          .height(34)
-          .backgroundColor($r('app.color.bg_subtle'))
-          .clickEffect({ scale: 0.92, level: ClickEffectLevel.LIGHT })
-          .onClick(() => {
-            HapticUtil.soft()
-            this.onDeleteClick()
-          })
+            .backgroundColor($r('app.color.bg_subtle'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .constraintSize({ maxWidth: 96 })
         }
       }
       .width('100%')
       .alignItems(VerticalAlign.Top)
 
-      // Tags row
+      // 2. Streamlined blue #tag text row
       if (this.event.tags && this.event.tags.length > 0) {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.event.tags, (tag: EventTagRef) => {
-            Row({ space: 5 }) {
-              Circle({ width: 6, height: 6 })
-                .fill(tag.color || '#0A59F7')
-              Text(tag.name)
-                .fontSize(11.5)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.color_text_secondary'))
-            }
-            .padding({ left: 8, right: 9, top: 3, bottom: 3 })
-            .borderRadius(999)
-            .backgroundColor($r('app.color.bg_subtle'))
-            .margin({ right: 6, bottom: 4 })
+            Text(`#${tag.name}`)
+              .fontSize(12.5)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_blue'))
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .margin({ right: 8, bottom: 2 })
           }, (tag: EventTagRef) => tag.id)
         }
         .width('100%')
       }
 
-      // Adaptive Image Grid
-      if (this.event.images && this.event.images.length > 0) {
-        this.buildImageGrid()
+      // 3. Single-line AI summary aligned with title/tags (no left bar or box), or compact Markdown note
+      if (this.getSingleLineAiBrief().length > 0) {
+        Text(this.getSingleLineAiBrief())
+          .fontSize(13.5)
+          .lineHeight(20)
+          .fontColor($r('app.color.color_text_secondary'))
+          .textAlign(TextAlign.Start)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .width('100%')
+      } else if (this.event.note && this.event.note.trim().length > 0) {
+        FlyMarkdownView({
+          content: this.event.note,
+          compact: true,
+          maxBlocks: 2
+        })
       }
 
-      // Inline Audio Players
+      // 4. Compact horizontal image thumbnail strip & inline audio pills
+      if (this.event.images && this.event.images.length > 0) {
+        this.buildImageStrip()
+      }
+
       if (this.event.audios && this.event.audios.length > 0) {
         Column({ space: 6 }) {
           ForEach(this.event.audios, (aud: EventAudioItem) => {
@@ -305,46 +222,14 @@ export struct EventCardView {
           }, (aud: EventAudioItem) => aud.id)
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
       }
 
-      // Tiered Summary / Note Presentation:
-      // Has AI summary -> show concise ai_brief (1-2 sentences)
-      // No AI summary -> show user's note rendered via FlyMarkdownView
-      if (this.hasAiBrief()) {
-        Text(this.event.ai_brief.trim())
-          .fontSize(13.5)
-          .lineHeight(20)
-          .fontColor($r('app.color.color_text_secondary'))
-          .maxLines(3)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-          .padding({ top: 2, bottom: 2 })
-      } else if (this.hasAiSummaryOnly()) {
-        Text(this.event.ai_summary.trim().split('\n')[0])
-          .fontSize(13.5)
-          .lineHeight(20)
-          .fontColor($r('app.color.color_text_secondary'))
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .width('100%')
-      } else if (this.event.note && this.event.note.trim().length > 0) {
-        FlyMarkdownView({
-          content: this.event.note,
-          compact: true,
-          maxBlocks: 4
-        })
-      }
-
-      // Decoupled interactive related todos (max 3; hidden for Note entries)
+      // 5. Interactive related todos (non-notes only, max 3)
       if (!this.isNoteEntry() && this.event.todos && this.event.todos.length > 0) {
         Column({ space: 6 }) {
-          Divider()
-            .strokeWidth(1)
-            .color($r('app.color.color_divider'))
-            .margin({ bottom: 2 })
-
           ForEach(this.getVisibleTodos(), (todo: TodoItem) => {
-            Row({ space: 8 }) {
+            Row({ space: 6 }) {
               Row() {
                 SymbolGlyph(todo.status === 'done'
                   ? $r('sys.symbol.checkmark_circle_fill')
@@ -354,49 +239,164 @@ export struct EventCardView {
                     ? $r('app.color.color_brand')
                     : $r('app.color.chk_border')])
               }
-              .width(34)
-              .height(34)
-              .justifyContent(FlexAlign.Center)
+              .width(22)
+              .height(28)
+              .justifyContent(FlexAlign.Start)
               .alignItems(VerticalAlign.Center)
-              .onClick(() => {
-                HapticUtil.soft()
-                this.onToggleTodo(todo)
-              })
+              .responseRegion({ x: -6, y: -4, width: 34, height: 36 })
 
               Text(todo.title)
-                .fontSize(14)
-                .fontColor(todo.status === 'done' ? $r('app.color.color_text_tertiary') : $r('app.color.color_text_primary'))
+                .fontSize(13.5)
+                .fontColor(todo.status === 'done'
+                  ? $r('app.color.color_text_tertiary')
+                  : $r('app.color.color_text_primary'))
                 .decoration({ type: todo.status === 'done' ? TextDecorationType.LineThrough : TextDecorationType.None })
+                .textAlign(TextAlign.Start)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
 
               if (todo.due_at) {
                 Text(DateTimeUtil.formatDueLabel(todo.due_at))
-                  .fontSize(11)
+                  .fontSize(11.5)
                   .fontColor(DateTimeUtil.isOverdue(todo.due_at, todo.status)
                     ? $r('app.color.color_error')
                     : $r('app.color.color_text_tertiary'))
+                  .maxLines(1)
               }
             }
             .width('100%')
+            .justifyContent(FlexAlign.Start)
             .alignItems(VerticalAlign.Center)
+            .onClick(() => {
+              HapticUtil.soft()
+              this.onToggleTodo(todo)
+            })
           }, (todo: TodoItem) => `${todo.id}_${todo.status}`)
 
           if (this.event.todos.length > 3) {
             Text(`还有 ${this.event.todos.length - 3} 条待办 →`)
               .fontSize(12)
-              .fontColor($r('app.color.color_brand'))
-              .padding({ left: 34, top: 2 })
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_blue'))
+              .width('100%')
+              .textAlign(TextAlign.Start)
+              .padding({ top: 1 })
           }
         }
         .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ top: 2 })
       }
+
+      // 6. Unified bottom status + icon-only action row
+      Row({ space: 8 }) {
+        Row({ space: 6 }) {
+          if (this.isNoteEntry()) {
+            Text('笔记')
+              .fontSize(10.5)
+              .fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.color_on_brand_container'))
+              .padding({ left: 6, right: 6, top: 2.5, bottom: 2.5 })
+              .borderRadius(999)
+              .backgroundColor($r('app.color.color_brand_container'))
+          }
+
+          Row({ space: 3 }) {
+            if (this.event.ai_status === 'processing' || this.event.ai_status === 'pending') {
+              LoadingProgress()
+                .width(11)
+                .height(11)
+                .color(this.getAiStatusColor())
+            } else if (this.event.ai_status === 'completed') {
+              SymbolGlyph($r('sys.symbol.wand_and_stars'))
+                .fontSize(11)
+                .fontColor([this.getAiStatusColor()])
+            }
+            Text(this.getAiStatusText())
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(this.getAiStatusColor())
+              .maxLines(1)
+          }
+          .padding({ left: 7, right: 7, top: 2.5, bottom: 2.5 })
+          .borderRadius(999)
+          .backgroundColor(this.getAiStatusBg())
+          .alignItems(VerticalAlign.Center)
+
+          Text(DateTimeUtil.formatRelativeTime(this.event.created_at))
+            .fontSize(12)
+            .fontColor($r('app.color.color_text_tertiary'))
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .flexShrink(1)
+        }
+        .layoutWeight(1)
+        .alignItems(VerticalAlign.Center)
+
+        Row({ space: 6 }) {
+          if (!this.isNoteEntry()) {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph(this.event.is_archived
+                ? $r('sys.symbol.arrow_counterclockwise')
+                : $r('sys.symbol.checkmark'))
+                .fontSize(15)
+                .fontColor([this.event.is_archived
+                  ? $r('app.color.accent_blue')
+                  : $r('app.color.color_success')])
+            }
+            .width(32)
+            .height(32)
+            .backgroundColor(this.event.is_archived
+              ? $r('app.color.color_brand_container')
+              : $r('app.color.color_success_container'))
+            .clickEffect({ scale: 0.90, level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              HapticUtil.click()
+              this.onArchiveClick()
+            })
+
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.doc_plaintext'))
+                .fontSize(14)
+                .fontColor([$r('app.color.color_warning')])
+            }
+            .width(32)
+            .height(32)
+            .backgroundColor($r('app.color.color_warning_container'))
+            .clickEffect({ scale: 0.90, level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              HapticUtil.soft()
+              this.onConvertToNote()
+            })
+          }
+
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.trash'))
+              .fontSize(14)
+              .fontColor([$r('app.color.color_text_tertiary')])
+          }
+          .width(32)
+          .height(32)
+          .backgroundColor($r('app.color.bg_subtle'))
+          .clickEffect({ scale: 0.90, level: ClickEffectLevel.LIGHT })
+          .onClick(() => {
+            HapticUtil.soft()
+            this.onDeleteClick()
+          })
+        }
+        .alignItems(VerticalAlign.Center)
+      }
+      .width('100%')
+      .padding({ top: 2 })
+      .alignItems(VerticalAlign.Center)
     }
     .width('100%')
-    .padding(16)
+    .alignItems(HorizontalAlign.Start)
+    .padding(15)
     .borderRadius(20)
     .backgroundColor($r('app.color.color_bg'))
+    .border({ width: 1, color: $r('app.color.color_outline') })
     .opacity(!this.isNoteEntry() && this.event.is_archived ? 0.78 : 1)
     .onClick(() => {
       this.onCardClick()

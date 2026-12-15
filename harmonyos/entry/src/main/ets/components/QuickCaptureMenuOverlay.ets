@@ -110,7 +110,7 @@ export struct QuickCaptureMenuOverlay {
         )
       }
       .alignItems(HorizontalAlign.End)
-      .margin({ right: 16, bottom: this.bottomOffset })
+      .margin({ right: 20, bottom: this.bottomOffset })
       .opacity(this.revealed ? 1 : 0)
       .translate({ x: 0, y: this.revealed ? 0 : 20 })
     }

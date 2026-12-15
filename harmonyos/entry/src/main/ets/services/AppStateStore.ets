@@ -54,6 +54,7 @@ export class AppStateStore {
 
   @Trace todoView: string = 'all' // 'all' | 'today' | 'upcoming' | 'overdue' | 'completed'
   @Trace todoBookFilterId: string = ''
+  @Trace todoSearchQuery: string = ''
   @Trace todos: TodoItem[] = []
   @Trace todosLoading: boolean = false
   @Trace overdueCount: number = 0
@@ -269,6 +270,7 @@ export class AppStateStore {
     this.pendingDraftCount = 0
     this.activeBookId = ''
     this.todoBookFilterId = ''
+    this.todoSearchQuery = ''
 
     const next = ServerProfileStore.getInstance().setActiveProfile(profileId)
     this.profiles = ServerProfileStore.getInstance().getAllProfiles()
@@ -669,12 +671,21 @@ export class AppStateStore {
     void this.refreshTodos()
   }
 
+  setTodoSearchQuery(q: string): void {
+    if (this.todoSearchQuery === q) {
+      return
+    }
+    this.todoSearchQuery = q
+    void this.refreshTodos()
+  }
+
   async refreshTodos(): Promise<void> {
     this.todosLoading = true
     try {
       const resp = await FlyTodoApiClient.getInstance().listTodos({
         view: this.todoView,
-        bookId: this.todoBookFilterId || undefined
+        bookId: this.todoBookFilterId || undefined,
+        q: this.todoSearchQuery || undefined
       })
       this.todos = resp.items
 

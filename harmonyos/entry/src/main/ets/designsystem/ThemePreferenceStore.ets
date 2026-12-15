@@ -10,7 +10,7 @@ const PREF_STORE_NAME: string = 'flytodo_prefs'
 export class ThemePreferenceStore {
   private static instance: ThemePreferenceStore | undefined = undefined
   private pref: preferences.Preferences | undefined = undefined
-  private currentTheme: ThemeMode = ThemeMode.SYSTEM
+  private currentTheme: ThemeMode = ThemeMode.DARK
   private reminderEnabled: boolean = true
   private reminderLeadMinutes: number = 15
 
@@ -24,11 +24,11 @@ export class ThemePreferenceStore {
   init(context: common.Context): void {
     try {
       this.pref = preferences.getPreferencesSync(context, { name: PREF_STORE_NAME })
-      const savedTheme = this.pref.getSync(AppConstants.THEME_MODE_KEY, ThemeMode.SYSTEM) as number
+      const savedTheme = this.pref.getSync(AppConstants.THEME_MODE_KEY, ThemeMode.DARK) as number
       if (savedTheme === ThemeMode.LIGHT || savedTheme === ThemeMode.DARK || savedTheme === ThemeMode.SYSTEM) {
         this.currentTheme = savedTheme as ThemeMode
       } else {
-        this.currentTheme = ThemeMode.SYSTEM
+        this.currentTheme = ThemeMode.DARK
       }
       this.reminderEnabled = this.pref.getSync(AppConstants.REMINDER_ENABLED_KEY, true) as boolean
       this.reminderLeadMinutes = this.pref.getSync(AppConstants.REMINDER_LEAD_MINUTES_KEY, 15) as number

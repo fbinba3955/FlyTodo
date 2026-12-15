@@ -195,7 +195,7 @@ export class HarmonyReminderManager {
       content: contentText,
       slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
       wantAgent: {
-        pkgName: 'com.flytodo.harmony',
+        pkgName: 'com.flytodo.hm',
         abilityName: 'EntryAbility'
       },
       actionButton: [

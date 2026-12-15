@@ -61,6 +61,9 @@
     { "name": "fly_button_bg", "value": "#F7F7F7" },
     { "name": "fly_button_border", "value": "#E1E1E1" },
     { "name": "fly_button_shadow", "value": "#0D0B0B0B" },
+    { "name": "luminous_chip_bg", "value": "#FFFFFF" },
+    { "name": "luminous_chip_border", "value": "#E2E6EE" },
+    { "name": "luminous_chip_shadow", "value": "#120B0B0B" },
 
     { "name": "media_store_segment_bg", "value": "#10000000" },
     { "name": "media_store_segment_selected_bg", "value": "#F2FFFFFF" },

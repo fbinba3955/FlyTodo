@@ -78,8 +78,8 @@ export struct BookWallPage {
                 Column({ space: 0 }) {
                   // Cover area
                   Stack({ alignContent: Alignment.TopEnd }) {
-                    if (book.cover_thumb_url || book.cover_url) {
-                      Image(MediaUrlHelper.resolveDisplayUrl(book.cover_thumb_url || book.cover_url))
+                    if (MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at).length > 0) {
+                      Image(MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at))
                         .width('100%')
                         .height(104)
                         .objectFit(ImageFit.Cover)
@@ -164,15 +164,18 @@ export struct BookWallPage {
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_bg'))
                 .border({
-                  width: book.id === this.appState.activeBookId ? 2 : 0,
-                  color: $r('app.color.color_brand')
+                  width: book.id === this.appState.activeBookId ? 1.5 : 1,
+                  color: book.id === this.appState.activeBookId
+                    ? $r('app.color.color_brand')
+                    : $r('app.color.color_outline')
                 })
                 .clip(true)
+                .clickEffect({ scale: 0.98, level: ClickEffectLevel.LIGHT })
                 .onClick(() => {
                   this.onSelectBook(book.id)
                 })
               }
-            }, (b: EventBookItem) => `${b.id}_${b.name}_${b.updated_at}_${b.event_count}`)
+            }, (b: EventBookItem) => `${b.id}_${b.name}_${b.updated_at}_${b.event_count}_${b.id === this.appState.activeBookId}`)
           }
           .columnsTemplate('1fr 1fr')
           .columnsGap(12)
@@ -187,6 +190,7 @@ export struct BookWallPage {
           right: 16
         })
       }
+      .align(Alignment.TopStart)
       .scrollBar(BarState.Off)
       .width('100%')
       .height('100%')
@@ -194,7 +198,11 @@ export struct BookWallPage {
       .bindSheet($$this.showFormSheet, this.buildFormSheet(), {
         detents: [SheetSize.LARGE],
         dragBar: true,
-        showClose: false
+        showClose: false,
+        backgroundColor: $r('app.color.color_page_bg'),
+        onDisappear: () => {
+          this.showFormSheet = false
+        }
       })
     }
   }

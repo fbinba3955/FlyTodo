@@ -197,8 +197,8 @@ export struct HdsMiniBarButton {
       return this.containerSize;
     }
     return {
-      width: this.barWidth + this.contentPadding * 4,
-      height: this.barHeight + this.contentPadding * 4
+      width: this.barWidth,
+      height: this.barHeight
     };
   }
 
@@ -232,17 +232,29 @@ export struct HdsMiniBarButton {
       TabContent()
         .tabBar(this.buttonContent())
     }
+    .width(this.barWidth)
+    .height(this.barHeight)
     .barWidth(this.barWidth)
     .barHeight(this.barHeight)
     .barOverlap(this.barOverlap)
     .barPosition(this.barPosition)
+    .backgroundColor(Color.Transparent)
     .barFloatingStyle({
+      barWidth: {
+        smallWidth: this.barWidth,
+        mediumWidth: this.barWidth,
+        largeWidth: this.barWidth
+      },
+      barSideMargin: 0,
       gradientMask: {
-        maskColor: this.maskColor
+        maskColor: this.maskColor,
+        maskHeight: 0
       },
       barBottomMargin: this.barBottomMargin,
       systemMaterialEffect: this.buildSystemMaterialEffect()
     })
+    .borderRadius(this.getFallbackCornerRadius())
+    .clip(true)
     .onTabBarClick(() => {
       this.handleButtonClick();
     })
@@ -286,7 +298,13 @@ export struct HdsMiniBarButton {
       }
     }
     .size(this.getComputedContainerSize())
-    .padding(this.contentPadding)
+    .borderRadius(this.getFallbackCornerRadius())
+    .shadow({
+      radius: this.fallbackShadowRadius > 0 ? this.fallbackShadowRadius : 10,
+      color: this.fallbackShadowColor !== '#00000000' ? this.fallbackShadowColor : 'rgba(0, 0, 0, 0.08)',
+      offsetX: 0,
+      offsetY: this.fallbackShadowOffsetY > 0 ? this.fallbackShadowOffsetY : 3
+    })
     .justifyContent(FlexAlign.Center)
     .alignItems(VerticalAlign.Center)
   }

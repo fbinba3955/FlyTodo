@@ -690,7 +690,7 @@ harmonyos/
        content: todo.eventTitle ? `来自事件：${todo.eventTitle}` : 'FlyTodo 待办到期提醒',
        slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
        wantAgent: {
-         pkgName: 'com.flytodo.harmony',
+         pkgName: 'com.flytodo.hm',
          abilityName: 'EntryAbility',
          parameters: { route: `flytodo://todo/${todo.id}` }
        },

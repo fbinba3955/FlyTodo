@@ -356,6 +356,9 @@ export struct TodoEditorSheet {
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 28 })
     }
+    .width('100%')
+    .height('100%')
+    .align(Alignment.TopStart)
     .scrollBar(BarState.Off)
     .backgroundColor($r('app.color.color_page_bg'))
   }

@@ -211,6 +211,7 @@ struct ShareReceivePage {
           }
           .scrollable(ScrollDirection.Horizontal)
           .scrollBar(BarState.Off)
+          .align(Alignment.Start)
           .width('100%')
         }
 
@@ -295,6 +296,7 @@ struct ShareReceivePage {
         }
         .scrollable(ScrollDirection.Horizontal)
         .scrollBar(BarState.Off)
+        .align(Alignment.Start)
         .width('100%')
 
         if (!this.hasValidProfile) {

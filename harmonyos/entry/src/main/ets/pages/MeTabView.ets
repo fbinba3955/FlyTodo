@@ -1,9 +1,11 @@
 import { common } from '@kit.AbilityKit'
 import { SegmentButtonV2Items } from '@kit.ArkUI'
+import { FlyButton } from '../designsystem/FlyButton'
 import { FlyGlassActionButton, FlyGlassActionButtonType } from '../designsystem/FlyGlassButton'
 import { FlySegmentedSelector, FlySegmentedSelectorParams } from '../designsystem/FlySegmentedSelector'
 import { ThemePreferenceStore } from '../designsystem/ThemePreferenceStore'
 import { AppConstants } from '../model/AppConstants'
+import { MeTabActionController } from '../model/HomeTabControllers'
 import { ServerProfile, ThemeMode } from '../model/LocalModels'
 import { AppStateStore } from '../services/AppStateStore'
 import { HapticUtil } from '../utils/HapticUtil'
@@ -11,6 +13,7 @@ import { SystemBarStyleUtil } from '../utils/SystemBarStyleUtil'
 
 @ComponentV2
 export struct MeTabView {
+  @Param controller: MeTabActionController = new MeTabActionController()
   @Param onOpenDraftBox: () => void = () => {}
   @Param onOpenSettings: () => void = () => {}
   @Param onOpenServerConnect: () => void = () => {}
@@ -19,6 +22,10 @@ export struct MeTabView {
   @Local private showProfileSwitcher: boolean = false
 
   private readonly appState: AppStateStore = AppStateStore.getInstance()
+
+  aboutToAppear(): void {
+    this.themeMode = ThemePreferenceStore.getInstance().getThemeMode()
+  }
 
   private getTopAvoid(): number {
     return AppStorage.get<number>(AppConstants.TOP_AVOID_HEIGHT) ?? 0
@@ -60,18 +67,24 @@ export struct MeTabView {
           .fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.color_text_primary'))
           .layoutWeight(1)
-        Button('+ 添加服务器')
-          .height(34)
-          .fontSize(12.5)
-          .backgroundColor($r('app.color.color_brand'))
-          .fontColor($r('app.color.color_text_on_brand'))
-          .borderRadius(999)
-          .onClick(() => {
+        FlyButton({
+          text: '添加服务器',
+          leadingSymbol: $r('sys.symbol.plus'),
+          leadingSymbolColor: $r('app.color.color_text_on_brand'),
+          textColor: $r('app.color.color_text_on_brand'),
+          textFontSize: 12.5,
+          buttonHeight: 34,
+          cornerRadius: 999,
+          buttonBackgroundColor: $r('app.color.color_brand'),
+          buttonBorderColor: $r('app.color.color_brand'),
+          clickAction: () => {
             this.showProfileSwitcher = false
             this.onOpenServerConnect()
-          })
+          }
+        })
       }
       .width('100%')
+      .alignItems(VerticalAlign.Center)
 
       ForEach(this.appState.profiles, (prof: ServerProfile) => {
         Row({ space: 12 }) {
@@ -99,6 +112,12 @@ export struct MeTabView {
         .padding(14)
         .borderRadius(16)
         .backgroundColor($r('app.color.color_bg'))
+        .border({
+          width: prof.profileId === this.appState.activeProfile?.profileId ? 1.5 : 1,
+          color: prof.profileId === this.appState.activeProfile?.profileId
+            ? $r('app.color.color_brand')
+            : $r('app.color.color_outline')
+        })
         .onClick(() => {
           this.showProfileSwitcher = false
           if (prof.profileId !== this.appState.activeProfile?.profileId) {
@@ -113,15 +132,10 @@ export struct MeTabView {
   }
 
   build() {
-    Scroll() {
-      Column({ space: 14 }) {
-        Text('我的')
-          .fontSize(24)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.color_text_primary'))
-          .width('100%')
-
-        // Account & Server Card
+    Stack({ alignContent: Alignment.Top }) {
+      Scroll(this.controller.scroller) {
+        Column({ space: 14 }) {
+          // Account & Server Card
         Column({ space: 12 }) {
           Row({ space: 14 }) {
             Stack({ alignContent: Alignment.Center }) {
@@ -163,26 +177,57 @@ export struct MeTabView {
           .width('100%')
 
           Row({ space: 10 }) {
-            Button('切换服务器 / 账号')
-              .layoutWeight(1)
-              .height(38)
-              .fontSize(13)
-              .backgroundColor($r('app.color.bg_subtle'))
-              .fontColor($r('app.color.color_text_primary'))
-              .borderRadius(12)
-              .onClick(() => {
-                this.showProfileSwitcher = true
-              })
-            Button('添加新服务器')
-              .layoutWeight(1)
-              .height(38)
-              .fontSize(13)
-              .backgroundColor($r('app.color.color_brand_container'))
-              .fontColor($r('app.color.color_on_brand_container'))
-              .borderRadius(12)
-              .onClick(() => {
-                this.onOpenServerConnect()
-              })
+            Row({ space: 6 }) {
+              SymbolGlyph($r('sys.symbol.externaldrive_fill'))
+                .fontSize(13.5)
+                .fontColor([$r('app.color.color_icon_secondary')])
+              Text('切换服务器 / 账号')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.color_text_primary'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .layoutWeight(1)
+            .height(38)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(VerticalAlign.Center)
+            .padding({ left: 10, right: 10 })
+            .borderRadius(12)
+            .backgroundColor($r('app.color.fly_button_bg'))
+            .border({ width: 1, color: $r('app.color.fly_button_border') })
+            .shadow({ radius: 4, color: $r('app.color.fly_button_shadow'), offsetX: 0, offsetY: 1 })
+            .clickEffect({ scale: 0.96, level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              HapticUtil.soft()
+              this.showProfileSwitcher = true
+            })
+
+            Row({ space: 6 }) {
+              SymbolGlyph($r('sys.symbol.plus'))
+                .fontSize(13.5)
+                .fontColor([$r('app.color.color_on_brand_container')])
+              Text('添加新服务器')
+                .fontSize(13)
+                .fontWeight(FontWeight.Medium)
+                .fontColor($r('app.color.color_on_brand_container'))
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+            .layoutWeight(1)
+            .height(38)
+            .justifyContent(FlexAlign.Center)
+            .alignItems(VerticalAlign.Center)
+            .padding({ left: 10, right: 10 })
+            .borderRadius(12)
+            .backgroundColor($r('app.color.color_brand_container'))
+            .border({ width: 1, color: $r('app.color.accent_blue_border') })
+            .shadow({ radius: 4, color: $r('app.color.fly_button_shadow'), offsetX: 0, offsetY: 1 })
+            .clickEffect({ scale: 0.96, level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              HapticUtil.soft()
+              this.onOpenServerConnect()
+            })
           }
           .width('100%')
         }
@@ -190,6 +235,7 @@ export struct MeTabView {
         .padding(16)
         .borderRadius(20)
         .backgroundColor($r('app.color.color_bg'))
+        .border({ width: 1, color: $r('app.color.color_outline') })
 
         // Offline Draft Box Card
         Row({ space: 12 }) {
@@ -236,6 +282,7 @@ export struct MeTabView {
         .padding(16)
         .borderRadius(20)
         .backgroundColor($r('app.color.color_bg'))
+        .border({ width: 1, color: $r('app.color.color_outline') })
         .onClick(() => {
           this.onOpenDraftBox()
         })
@@ -260,6 +307,7 @@ export struct MeTabView {
         .padding(16)
         .borderRadius(20)
         .backgroundColor($r('app.color.color_bg'))
+        .border({ width: 1, color: $r('app.color.color_outline') })
 
         // Settings & Reminders Card
         Column({ space: 0 }) {
@@ -300,6 +348,7 @@ export struct MeTabView {
         .width('100%')
         .borderRadius(20)
         .backgroundColor($r('app.color.color_bg'))
+        .border({ width: 1, color: $r('app.color.color_outline') })
 
         // Server Status Info
         if (this.appState.systemInfo) {
@@ -326,22 +375,32 @@ export struct MeTabView {
           }
         })
       }
+        .width('100%')
+        .padding({
+          top: this.getTopAvoid() + AppConstants.MINI_TITLE_BAR_HEIGHT + 8,
+          bottom: AppConstants.TAB_BAR_CONTENT_END_OFFSET + this.getBottomAvoid(),
+          left: 16,
+          right: 16
+        })
+      }
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Off)
       .width('100%')
-      .padding({
-        top: this.getTopAvoid() + 12,
-        bottom: AppConstants.TAB_BAR_CONTENT_END_OFFSET + this.getBottomAvoid(),
-        left: 16,
-        right: 16
+      .height('100%')
+      .backgroundColor($r('app.color.color_page_bg'))
+
+      Row().width(0).height(0).bindSheet($$this.showProfileSwitcher, this.buildProfileSwitcherSheet(), {
+        detents: [SheetSize.FIT_CONTENT],
+        dragBar: true,
+        showClose: false,
+        backgroundColor: $r('app.color.color_page_bg'),
+        onDisappear: () => {
+          this.showProfileSwitcher = false
+        }
       })
     }
-    .scrollBar(BarState.Off)
     .width('100%')
     .height('100%')
     .backgroundColor($r('app.color.color_page_bg'))
-    .bindSheet($$this.showProfileSwitcher, this.buildProfileSwitcherSheet(), {
-      detents: [SheetSize.MEDIUM],
-      dragBar: true,
-      showClose: false
-    })
   }
 }

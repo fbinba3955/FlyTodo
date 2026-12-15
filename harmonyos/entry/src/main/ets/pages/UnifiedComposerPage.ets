@@ -7,10 +7,11 @@ import { HdsNavigationMenuItemOptions } from '@kit.UIDesignKit'
 import { SegmentButtonV2Items } from '@kit.ArkUI'
 import { AudioInlinePlayer } from '../components/AudioInlinePlayer'
 import { FlyMarkdownView } from '../components/FlyMarkdownView'
-import { FlyGlassActionButton, FlyGlassActionButtonType } from '../designsystem/FlyGlassButton'
+import { FlyGlassActionButton, FlyGlassActionButtonType, FlyGlassCloseButton } from '../designsystem/FlyGlassButton'
 import { FlyImmersiveGlassPanel } from '../designsystem/FlyImmersiveGlassPanel'
 import { FlySegmentedSelector, FlySegmentedSelectorParams } from '../designsystem/FlySegmentedSelector'
 import { ImmersiveNavPage } from '../designsystem/ImmersiveNavPage'
+import { LuminousChip } from '../designsystem/LuminousChip'
 import { FlyTodoRdbStore } from '../database/FlyTodoRdbStore'
 import { M4aAudioRecorder } from '../media/M4aAudioRecorder'
 import { SandboxFileManager } from '../media/SandboxFileManager'
@@ -18,6 +19,7 @@ import { EventBookItem, LlmProviderOption, TagItem } from '../model/ApiModels'
 import { AppConstants } from '../model/AppConstants'
 import { ComposerRouteParam, DraftAttachment, DraftEvent, DraftStatus } from '../model/LocalModels'
 import { FlyTodoApiClient } from '../network/FlyTodoApiClient'
+import { MediaUrlHelper } from '../network/MediaUrlHelper'
 import { AppStateStore } from '../services/AppStateStore'
 import { DraftUploadScheduler } from '../services/DraftUploadScheduler'
 import { DateTimeUtil } from '../utils/DateTimeUtil'
@@ -94,13 +96,25 @@ export struct UnifiedComposerPage {
     return out
   }
 
-  private getSelectedBookName(): string {
+  private getSelectedBook(): EventBookItem | undefined {
     for (let i = 0; i < this.appState.books.length; i++) {
       if (this.appState.books[i].id === this.selectedBookId) {
-        return this.appState.books[i].name
+        return this.appState.books[i]
       }
     }
-    return '默认事件簿'
+    return undefined
+  }
+
+  private getSelectedBookName(): string {
+    const book = this.getSelectedBook()
+    return book ? book.name : '默认事件簿'
+  }
+
+  private getBookCoverUrl(book?: EventBookItem): string {
+    if (!book) {
+      return ''
+    }
+    return MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at)
   }
 
   private getSelectedModelName(): string {
@@ -178,20 +192,9 @@ export struct UnifiedComposerPage {
     const p = new FlySegmentedSelectorParams()
     p.items = new SegmentButtonV2Items([{ text: '编辑' }, { text: '预览' }])
     p.selectedIndex = this.editorModeIndex
-    p.width = 132
+    p.width = 128
     p.onSelect = (idx: number): void => {
       this.editorModeIndex = idx
-    }
-    return p
-  }
-
-  private buildEntryTypeSegment(): FlySegmentedSelectorParams {
-    const p = new FlySegmentedSelectorParams()
-    p.items = new SegmentButtonV2Items([{ text: '事件' }, { text: '笔记' }])
-    p.selectedIndex = this.entryType === 'note' ? 1 : 0
-    p.width = 132
-    p.onSelect = (idx: number): void => {
-      this.entryType = idx === 1 ? 'note' : 'event'
     }
     return p
   }
@@ -466,7 +469,24 @@ export struct UnifiedComposerPage {
         .width('100%')
       ForEach(this.appState.books, (book: EventBookItem) => {
         Row({ space: 10 }) {
-          Circle({ width: 10, height: 10 }).fill(book.cover_color || '#0A59F7')
+          if (this.getBookCoverUrl(book).length > 0) {
+            Image(this.getBookCoverUrl(book))
+              .width(28)
+              .height(28)
+              .borderRadius(8)
+              .objectFit(ImageFit.Cover)
+          } else {
+            Stack({ alignContent: Alignment.Center }) {
+              Row()
+                .width(28)
+                .height(28)
+                .borderRadius(8)
+                .backgroundColor(book.cover_color || '#0A59F7')
+              SymbolGlyph(book.is_default ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.book_pages_fill'))
+                .fontSize(13)
+                .fontColor(['#FFFFFF'])
+            }
+          }
           Text(book.name)
             .fontSize(15)
             .fontColor($r('app.color.color_text_primary'))
@@ -479,13 +499,18 @@ export struct UnifiedComposerPage {
         .padding(14)
         .borderRadius(14)
         .backgroundColor($r('app.color.color_bg'))
+        .border({
+          width: book.id === this.selectedBookId ? 1.5 : 1,
+          color: book.id === this.selectedBookId ? $r('app.color.color_brand') : $r('app.color.color_outline')
+        })
+        .alignItems(VerticalAlign.Center)
         .onClick(() => {
           this.selectedBookId = book.id
           this.selectedTagIds = []
           this.showBookSheet = false
           void this.loadTagsForBook(book.id)
         })
-      }, (b: EventBookItem) => b.id)
+      }, (b: EventBookItem) => `${b.id}_${b.updated_at}_${b.id === this.selectedBookId}`)
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 14, bottom: 28 })
@@ -707,12 +732,80 @@ export struct UnifiedComposerPage {
           Scroll(this.scroller) {
             Column({ space: 12 }) {
               // Entry type (事件 / 笔记) & Editor mode bar
-              Row() {
-                FlySegmentedSelector({ params: this.buildEntryTypeSegment() })
+              Row({ space: 8 }) {
+                Row({ space: 8 }) {
+                  Row() {
+                    LuminousChip({
+                      chipHeight: 32,
+                      horizontalPadding: 12,
+                      luminousSurfaceColor: this.entryType !== 'note'
+                        ? $r('app.color.color_brand')
+                        : $r('app.color.luminous_chip_bg'),
+                      luminousBorderColor: this.entryType !== 'note'
+                        ? $r('app.color.color_brand')
+                        : $r('app.color.luminous_chip_border')
+                    }) {
+                      Row({ space: 5 }) {
+                        SymbolGlyph($r('sys.symbol.bookmark_fill'))
+                          .fontSize(12.5)
+                          .fontColor([this.entryType !== 'note'
+                            ? $r('app.color.color_text_on_brand')
+                            : $r('app.color.color_icon_secondary')])
+                        Text('事件')
+                          .fontSize(12.5)
+                          .fontWeight(this.entryType !== 'note' ? FontWeight.Bold : FontWeight.Medium)
+                          .fontColor(this.entryType !== 'note'
+                            ? $r('app.color.color_text_on_brand')
+                            : $r('app.color.color_text_secondary'))
+                      }
+                      .alignItems(VerticalAlign.Center)
+                    }
+                  }
+                  .onClick(() => {
+                    HapticUtil.soft()
+                    this.entryType = 'event'
+                  })
+
+                  Row() {
+                    LuminousChip({
+                      chipHeight: 32,
+                      horizontalPadding: 12,
+                      luminousSurfaceColor: this.entryType === 'note'
+                        ? $r('app.color.color_brand')
+                        : $r('app.color.luminous_chip_bg'),
+                      luminousBorderColor: this.entryType === 'note'
+                        ? $r('app.color.color_brand')
+                        : $r('app.color.luminous_chip_border')
+                    }) {
+                      Row({ space: 5 }) {
+                        SymbolGlyph($r('sys.symbol.doc_plaintext'))
+                          .fontSize(12.5)
+                          .fontColor([this.entryType === 'note'
+                            ? $r('app.color.color_text_on_brand')
+                            : $r('app.color.color_icon_secondary')])
+                        Text('笔记')
+                          .fontSize(12.5)
+                          .fontWeight(this.entryType === 'note' ? FontWeight.Bold : FontWeight.Medium)
+                          .fontColor(this.entryType === 'note'
+                            ? $r('app.color.color_text_on_brand')
+                            : $r('app.color.color_text_secondary'))
+                      }
+                      .alignItems(VerticalAlign.Center)
+                    }
+                  }
+                  .onClick(() => {
+                    HapticUtil.soft()
+                    this.entryType = 'note'
+                  })
+                }
+                .alignItems(VerticalAlign.Center)
+
                 Blank()
+
                 FlySegmentedSelector({ params: this.buildEditorModeSegment() })
               }
               .width('100%')
+              .alignItems(VerticalAlign.Center)
 
               // Main Markdown Editor Card
               Column({ space: 10 }) {
@@ -793,6 +886,7 @@ export struct UnifiedComposerPage {
               .padding(16)
               .borderRadius(20)
               .backgroundColor($r('app.color.color_bg'))
+              .border({ width: 1, color: $r('app.color.color_outline') })
 
               // Live M4A Recording Banner
               if (this.isRecording) {
@@ -894,6 +988,7 @@ export struct UnifiedComposerPage {
                 }
                 .scrollable(ScrollDirection.Horizontal)
                 .scrollBar(BarState.Off)
+                .align(Alignment.Start)
                 .width('100%')
               }
 
@@ -921,35 +1016,75 @@ export struct UnifiedComposerPage {
               Scroll() {
                 Row({ space: 8 }) {
                   // Book selector chip
-                  Row({ space: 5 }) {
-                    SymbolGlyph($r('sys.symbol.book_pages_fill')).fontSize(13).fontColor([$r('app.color.color_brand')])
-                    Text(this.getSelectedBookName())
-                      .fontSize(12.5)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor($r('app.color.color_text_primary'))
+                  Row() {
+                    LuminousChip({
+                      chipHeight: 32,
+                      horizontalPadding: 11,
+                      luminousSurfaceColor: $r('app.color.luminous_chip_bg'),
+                      luminousBorderColor: $r('app.color.luminous_chip_border')
+                    }) {
+                      Row({ space: 6 }) {
+                        if (this.getBookCoverUrl(this.getSelectedBook()).length > 0) {
+                          Image(this.getBookCoverUrl(this.getSelectedBook()))
+                            .width(16)
+                            .height(16)
+                            .borderRadius(4)
+                            .objectFit(ImageFit.Cover)
+                        } else {
+                          SymbolGlyph($r('sys.symbol.book_pages_fill'))
+                            .fontSize(13)
+                            .fontColor([$r('app.color.color_brand')])
+                        }
+                        Text(this.getSelectedBookName())
+                          .fontSize(12.5)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor($r('app.color.color_text_primary'))
+                          .maxLines(1)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis })
+                        SymbolGlyph($r('sys.symbol.chevron_down'))
+                          .fontSize(11)
+                          .fontColor([$r('app.color.color_text_tertiary')])
+                      }
+                      .alignItems(VerticalAlign.Center)
+                    }
                   }
-                  .padding({ left: 11, right: 11, top: 7, bottom: 7 })
-                  .borderRadius(999)
-                  .backgroundColor($r('app.color.color_bg'))
                   .onClick(() => {
+                    HapticUtil.soft()
                     this.showBookSheet = true
                   })
 
                   // Save mode chip (AI / Raw)
-                  Row({ space: 5 }) {
-                    Text(this.saveMode === 'ai' ? '✨ AI 分析保存' : '📄 原样保存')
-                      .fontSize(12.5)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor(this.saveMode === 'ai'
-                        ? $r('app.color.color_on_brand_container')
-                        : $r('app.color.color_text_secondary'))
+                  Row() {
+                    LuminousChip({
+                      chipHeight: 32,
+                      horizontalPadding: 11,
+                      luminousSurfaceColor: this.saveMode === 'ai'
+                        ? $r('app.color.color_brand_container')
+                        : $r('app.color.luminous_chip_bg'),
+                      luminousBorderColor: this.saveMode === 'ai'
+                        ? $r('app.color.accent_blue_border')
+                        : $r('app.color.luminous_chip_border')
+                    }) {
+                      Row({ space: 5 }) {
+                        SymbolGlyph(this.saveMode === 'ai'
+                          ? $r('sys.symbol.wand_and_stars')
+                          : $r('sys.symbol.doc_plaintext'))
+                          .fontSize(12.5)
+                          .fontColor([this.saveMode === 'ai'
+                            ? $r('app.color.color_on_brand_container')
+                            : $r('app.color.color_icon_secondary')])
+                        Text(this.saveMode === 'ai' ? 'AI 分析保存' : '原样保存')
+                          .fontSize(12.5)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.saveMode === 'ai'
+                            ? $r('app.color.color_on_brand_container')
+                            : $r('app.color.color_text_secondary'))
+                      }
+                      .alignItems(VerticalAlign.Center)
+                    }
                   }
-                  .padding({ left: 11, right: 11, top: 7, bottom: 7 })
-                  .borderRadius(999)
-                  .backgroundColor(this.saveMode === 'ai'
-                    ? $r('app.color.color_brand_container')
-                    : $r('app.color.color_bg'))
                   .onClick(() => {
+                    HapticUtil.soft()
                     if (this.saveMode === 'ai') {
                       this.saveMode = 'raw'
                     } else if (this.hasDefaultLlm()) {
@@ -961,39 +1096,73 @@ export struct UnifiedComposerPage {
 
                   // Model chip
                   if (this.saveMode === 'ai' && this.appState.llmOptions.length > 1) {
-                    Text(`模型：${this.getSelectedModelName()}`)
-                      .fontSize(12.5)
-                      .fontColor($r('app.color.color_text_secondary'))
-                      .padding({ left: 11, right: 11, top: 7, bottom: 7 })
-                      .borderRadius(999)
-                      .backgroundColor($r('app.color.color_bg'))
-                      .onClick(() => {
-                        this.showModelSheet = true
-                      })
+                    Row() {
+                      LuminousChip({
+                        chipHeight: 32,
+                        horizontalPadding: 11,
+                        luminousSurfaceColor: $r('app.color.luminous_chip_bg'),
+                        luminousBorderColor: $r('app.color.luminous_chip_border')
+                      }) {
+                        Row({ space: 4 }) {
+                          Text(`模型：${this.getSelectedModelName()}`)
+                            .fontSize(12.5)
+                            .fontWeight(FontWeight.Medium)
+                            .fontColor($r('app.color.color_text_secondary'))
+                            .maxLines(1)
+                            .textOverflow({ overflow: TextOverflow.Ellipsis })
+                          SymbolGlyph($r('sys.symbol.chevron_down'))
+                            .fontSize(11)
+                            .fontColor([$r('app.color.color_text_tertiary')])
+                        }
+                        .alignItems(VerticalAlign.Center)
+                      }
+                    }
+                    .onClick(() => {
+                      HapticUtil.soft()
+                      this.showModelSheet = true
+                    })
                   }
 
                   // Tags chip
-                  Row({ space: 4 }) {
-                    Text('#')
-                      .fontSize(13)
-                      .fontWeight(FontWeight.Bold)
-                      .fontColor($r('app.color.color_brand'))
-                    Text(this.selectedTagIds.length + this.newTags.length > 0
-                      ? `标签 (${this.selectedTagIds.length + this.newTags.length})`
-                      : '添加标签')
-                      .fontSize(12.5)
-                      .fontColor($r('app.color.color_text_primary'))
+                  Row() {
+                    LuminousChip({
+                      chipHeight: 32,
+                      horizontalPadding: 11,
+                      luminousSurfaceColor: this.selectedTagIds.length + this.newTags.length > 0
+                        ? $r('app.color.color_brand_container')
+                        : $r('app.color.luminous_chip_bg'),
+                      luminousBorderColor: this.selectedTagIds.length + this.newTags.length > 0
+                        ? $r('app.color.accent_blue_border')
+                        : $r('app.color.luminous_chip_border')
+                    }) {
+                      Row({ space: 4 }) {
+                        Text('#')
+                          .fontSize(13)
+                          .fontWeight(FontWeight.Bold)
+                          .fontColor($r('app.color.color_brand'))
+                        Text(this.selectedTagIds.length + this.newTags.length > 0
+                          ? `标签 (${this.selectedTagIds.length + this.newTags.length})`
+                          : '添加标签')
+                          .fontSize(12.5)
+                          .fontWeight(FontWeight.Medium)
+                          .fontColor(this.selectedTagIds.length + this.newTags.length > 0
+                            ? $r('app.color.color_on_brand_container')
+                            : $r('app.color.color_text_primary'))
+                      }
+                      .alignItems(VerticalAlign.Center)
+                    }
                   }
-                  .padding({ left: 11, right: 11, top: 7, bottom: 7 })
-                  .borderRadius(999)
-                  .backgroundColor($r('app.color.color_bg'))
                   .onClick(() => {
+                    HapticUtil.soft()
                     this.showTagSheet = true
                   })
                 }
+                .alignItems(VerticalAlign.Center)
+                .padding({ top: 2, bottom: 4 })
               }
               .scrollable(ScrollDirection.Horizontal)
               .scrollBar(BarState.Off)
+              .align(Alignment.Start)
               .width('100%')
             }
             .width('100%')
@@ -1005,72 +1174,98 @@ export struct UnifiedComposerPage {
             })
           }
           .layoutWeight(1)
+          .align(Alignment.TopStart)
           .scrollBar(BarState.Off)
 
           // Sticky Bottom Capture Toolbar
-          Row({ space: 6 }) {
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.camera'))
-                .fontSize(20)
-                .fontColor([$r('app.color.color_text_primary')])
-            }
-            .width(42)
-            .height(42)
-            .backgroundColor($r('app.color.bg_subtle'))
-            .onClick(() => {
-              void this.takePhotoWithCamera()
-            })
-
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.picture'))
-                .fontSize(20)
-                .fontColor([$r('app.color.color_text_primary')])
-            }
-            .width(42)
-            .height(42)
-            .backgroundColor($r('app.color.bg_subtle'))
-            .onClick(() => {
-              void this.pickPhotosFromGallery()
-            })
-
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.mic'))
-                .fontSize(20)
-                .fontColor([this.isRecording ? '#FFFFFF' : $r('app.color.color_text_primary')])
-            }
-            .width(42)
-            .height(42)
-            .backgroundColor(this.isRecording ? $r('app.color.color_error') : $r('app.color.bg_subtle'))
-            .onClick(() => {
-              if (this.isRecording) {
-                void this.stopRecording()
-              } else {
-                void this.startRecording()
+          Row({ space: 8 }) {
+            FlyGlassCloseButton({
+              buttonWidth: 40,
+              buttonHeight: 40,
+              buttonRadius: 20,
+              icon: $r('sys.symbol.camera'),
+              iconSize: 18,
+              iconColor: $r('app.color.color_text_primary'),
+              buttonBackgroundColor: $r('app.color.luminous_chip_bg'),
+              buttonBorderColor: $r('app.color.color_outline_strong'),
+              buttonBorderWidth: 1,
+              backdropBlurRadius: 12,
+              clickAction: () => {
+                HapticUtil.soft()
+                void this.takePhotoWithCamera()
               }
             })
 
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.music'))
-                .fontSize(20)
-                .fontColor([$r('app.color.color_text_primary')])
-            }
-            .width(42)
-            .height(42)
-            .backgroundColor($r('app.color.bg_subtle'))
-            .onClick(() => {
-              void this.pickAudioDocument()
+            FlyGlassCloseButton({
+              buttonWidth: 40,
+              buttonHeight: 40,
+              buttonRadius: 20,
+              icon: $r('sys.symbol.picture'),
+              iconSize: 18,
+              iconColor: $r('app.color.color_text_primary'),
+              buttonBackgroundColor: $r('app.color.luminous_chip_bg'),
+              buttonBorderColor: $r('app.color.color_outline_strong'),
+              buttonBorderWidth: 1,
+              backdropBlurRadius: 12,
+              clickAction: () => {
+                HapticUtil.soft()
+                void this.pickPhotosFromGallery()
+              }
             })
 
-            Button({ type: ButtonType.Circle }) {
-              SymbolGlyph($r('sys.symbol.doc_filled_on_doc'))
-                .fontSize(19)
-                .fontColor([$r('app.color.color_text_primary')])
-            }
-            .width(42)
-            .height(42)
-            .backgroundColor($r('app.color.bg_subtle'))
-            .onClick(() => {
-              void this.pasteFromClipboard()
+            FlyGlassCloseButton({
+              buttonWidth: 40,
+              buttonHeight: 40,
+              buttonRadius: 20,
+              icon: $r('sys.symbol.mic'),
+              iconSize: 18,
+              iconColor: this.isRecording ? '#FFFFFF' : $r('app.color.color_text_primary'),
+              buttonType: this.isRecording ? FlyGlassActionButtonType.Danger : FlyGlassActionButtonType.Secondary,
+              buttonBackgroundColor: this.isRecording ? $r('app.color.color_error') : $r('app.color.luminous_chip_bg'),
+              buttonBorderColor: this.isRecording ? $r('app.color.color_error') : $r('app.color.color_outline_strong'),
+              buttonBorderWidth: 1,
+              backdropBlurRadius: 12,
+              clickAction: () => {
+                if (this.isRecording) {
+                  void this.stopRecording()
+                } else {
+                  void this.startRecording()
+                }
+              }
+            })
+
+            FlyGlassCloseButton({
+              buttonWidth: 40,
+              buttonHeight: 40,
+              buttonRadius: 20,
+              icon: $r('sys.symbol.music'),
+              iconSize: 18,
+              iconColor: $r('app.color.color_text_primary'),
+              buttonBackgroundColor: $r('app.color.luminous_chip_bg'),
+              buttonBorderColor: $r('app.color.color_outline_strong'),
+              buttonBorderWidth: 1,
+              backdropBlurRadius: 12,
+              clickAction: () => {
+                HapticUtil.soft()
+                void this.pickAudioDocument()
+              }
+            })
+
+            FlyGlassCloseButton({
+              buttonWidth: 40,
+              buttonHeight: 40,
+              buttonRadius: 20,
+              icon: $r('sys.symbol.doc_filled_on_doc'),
+              iconSize: 17,
+              iconColor: $r('app.color.color_text_primary'),
+              buttonBackgroundColor: $r('app.color.luminous_chip_bg'),
+              buttonBorderColor: $r('app.color.color_outline_strong'),
+              buttonBorderWidth: 1,
+              backdropBlurRadius: 12,
+              clickAction: () => {
+                HapticUtil.soft()
+                void this.pasteFromClipboard()
+              }
             })
 
             Blank()
@@ -1083,12 +1278,14 @@ export struct UnifiedComposerPage {
               .backgroundColor($r('app.color.color_brand'))
               .fontColor($r('app.color.color_text_on_brand'))
               .borderRadius(20)
+              .clickEffect({ scale: 0.96, level: ClickEffectLevel.LIGHT })
               .enabled(!this.submitting && this.hasContent())
               .onClick(() => {
                 void this.submitEvent(true)
               })
           }
           .width('100%')
+          .alignItems(VerticalAlign.Center)
           .padding({
             left: 14,
             right: 14,
@@ -1096,15 +1293,51 @@ export struct UnifiedComposerPage {
             bottom: this.getBottomAvoid() + 10
           })
           .backgroundColor($r('app.color.color_bg'))
-          .border({ width: { top: 1 }, color: $r('app.color.color_divider') })
+          .border({ width: { top: 1 }, color: $r('app.color.color_outline') })
         }
         .width('100%')
         .height('100%')
         .backgroundColor($r('app.color.color_page_bg'))
-        .bindSheet($$this.showBookSheet, this.buildBookSelectSheet(), { detents: [SheetSize.MEDIUM], dragBar: true })
-        .bindSheet($$this.showModelSheet, this.buildModelSelectSheet(), { detents: [SheetSize.MEDIUM], dragBar: true })
-        .bindSheet($$this.showTagSheet, this.buildTagSelectSheet(), { detents: [SheetSize.MEDIUM], dragBar: true })
-        .bindSheet($$this.showPhotoSourceSheet, this.buildPhotoSourceSheet(), { detents: [SheetSize.FIT_CONTENT], dragBar: true })
+
+        Row().width(0).height(0).bindSheet($$this.showBookSheet, this.buildBookSelectSheet(), {
+          detents: [SheetSize.MEDIUM],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showBookSheet = false
+          }
+        })
+
+        Row().width(0).height(0).bindSheet($$this.showModelSheet, this.buildModelSelectSheet(), {
+          detents: [SheetSize.MEDIUM],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showModelSheet = false
+          }
+        })
+
+        Row().width(0).height(0).bindSheet($$this.showTagSheet, this.buildTagSelectSheet(), {
+          detents: [SheetSize.MEDIUM],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showTagSheet = false
+          }
+        })
+
+        Row().width(0).height(0).bindSheet($$this.showPhotoSourceSheet, this.buildPhotoSourceSheet(), {
+          detents: [SheetSize.FIT_CONTENT],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showPhotoSourceSheet = false
+          }
+        })
 
         if (this.showLeaveConfirm) {
           FlyImmersiveGlassPanel({

@@ -21,7 +21,7 @@ hvigorw assembleHap --mode module -p product=default -p buildMode=debug --no-dae
 
 ## 工程结构
 
-- `AppScope/`：应用标识（`com.flytodo.harmony`）与基于 `docs/brand/flytodo-icon.svg` 生成的分层应用图标
+- `AppScope/`：应用标识（`com.flytodo.hm`）与基于 `docs/brand/flytodo-icon.svg` 生成的分层应用图标
 - `lib_hds_button/`：复用自 Flymby 的光学玻璃浮动迷你栏按钮 HAR 模块（`HdsMiniBarButton`）
 - `entry/`：主 HAP 模块
   - `entryability/`：`EntryAbility`（沉浸全屏窗口、状态栏同步、`flytodo://` Deep Link、前后台 SSE/提醒生命周期）

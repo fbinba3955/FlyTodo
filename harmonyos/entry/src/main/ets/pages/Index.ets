@@ -1,17 +1,38 @@
+import { common } from '@kit.AbilityKit'
 import {
+  HdsBarLayoutMode,
+  HdsBarStyle,
   HdsNavigation,
+  HdsNavigationIconOptions,
+  HdsNavigationMenuContentOptions,
+  HdsNavigationMenuItemOptions,
+  HdsNavigationTitle,
   HdsNavigationTitleMode,
   HdsTabs,
-  HdsTabsController
+  HdsTabsBarChangeMode,
+  HdsTabsController,
+  HdsTabsMiniBar,
+  TitleBarContentOptions
 } from '@kit.UIDesignKit'
-import { HdsButtonMaterialLevel, HdsButtonMaterialType, HdsMiniBarButton } from 'hds_button'
 import { ImageLightboxOverlay } from '../components/ImageLightboxOverlay'
 import { QuickCaptureMenuOverlay } from '../components/QuickCaptureMenuOverlay'
 import { HdsMaterialCompat } from '../designsystem/HdsMaterialCompat'
+import { HdsNavigationUtil } from '../designsystem/HdsNavigationUtil'
+import { HomeTitleMaterialCompat } from '../designsystem/HomeTitleMaterialCompat'
+import { ThemePreferenceStore } from '../designsystem/ThemePreferenceStore'
+import { EventBookItem } from '../model/ApiModels'
 import { AppConstants } from '../model/AppConstants'
+import {
+  BookTabActionController,
+  MeTabActionController,
+  NotesTabActionController,
+  TodoTabActionController
+} from '../model/HomeTabControllers'
 import { ComposerRouteParam, EventDetailRouteParam } from '../model/LocalModels'
+import { MediaUrlHelper } from '../network/MediaUrlHelper'
 import { AppStateStore } from '../services/AppStateStore'
 import { HapticUtil } from '../utils/HapticUtil'
+import { Logger } from '../utils/Logger'
 import { AuthPage } from './AuthPage'
 import { BookTabView } from './BookTabView'
 import { BookWallPage } from './BookWallPage'
@@ -24,22 +45,48 @@ import { SettingsPage } from './SettingsPage'
 import { TodoTabView } from './TodoTabView'
 import { UnifiedComposerPage } from './UnifiedComposerPage'
 
+const HOME_TITLE_GLASS_HEIGHT: number = 40
+const HOME_TITLE_BOOK_AVATAR_SIZE: number = 26
+const FALLBACK_DOCK_BAR_HEIGHT: number = 56
+const FAB_TOGGLE_DEBOUNCE_MS: number = 220
+
 @Entry
 @ComponentV2
 struct Index {
-  @Local private currentTab: number = 2 // 0=事件簿, 1=笔记, 2=待办(默认首屏), 3=我的
+  @Local private currentTab: number = 0 // 0=事件簿(默认首屏), 1=笔记, 2=待办, 3=我的
   @Local private fabMenuOpen: boolean = false
   @Local private showServerConnectOverlay: boolean = false
   @Local private toastVisible: boolean = false
   @Local private displayedToast: string = ''
+  @Local private bookSearchOpen: boolean = false
+  @Local private notesSearchOpen: boolean = false
+  @Local private todoSearchOpen: boolean = false
 
   @Local private appState: AppStateStore = AppStateStore.getInstance()
-  private readonly tabsController: HdsTabsController = new HdsTabsController()
+
+  private readonly hdsTabsController: HdsTabsController = new HdsTabsController()
+  private readonly fallbackTabsController: TabsController = new TabsController()
   private readonly navPathStack: NavPathStack = new NavPathStack()
+
+  private readonly bookCtrl: BookTabActionController = new BookTabActionController()
+  private readonly notesCtrl: NotesTabActionController = new NotesTabActionController()
+  private readonly todoCtrl: TodoTabActionController = new TodoTabActionController()
+  private readonly meCtrl: MeTabActionController = new MeTabActionController()
+
   private toastTimer: number = -1
   private deepLinkTimer: number = -1
+  private lastFabToggleAt: number = 0
 
   aboutToAppear(): void {
+    this.bookCtrl.onSearchStateChanged = (open: boolean): void => {
+      this.bookSearchOpen = open
+    }
+    this.notesCtrl.onSearchStateChanged = (open: boolean): void => {
+      this.notesSearchOpen = open
+    }
+    this.todoCtrl.onSearchStateChanged = (open: boolean): void => {
+      this.todoSearchOpen = open
+    }
     this.startDeepLinkWatcher()
   }
 
@@ -75,6 +122,23 @@ struct Index {
     return AppStorage.get<number>(AppConstants.BOTTOM_AVOID_HEIGHT) ?? 0
   }
 
+  private isDarkMode(): boolean {
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext
+      return ThemePreferenceStore.getInstance().isDarkMode(ctx)
+    } catch (_) {
+      return false
+    }
+  }
+
+  private getHomeTitleGlassBackgroundColor(): ResourceColor {
+    return this.isDarkMode() ? 'rgba(255, 255, 255, 0.11)' : 'rgba(255, 255, 255, 0.42)'
+  }
+
+  private getHomeTitleGlassBorderColor(): ResourceColor {
+    return this.isDarkMode() ? 'rgba(255, 255, 255, 0.18)' : 'rgba(18, 31, 44, 0.14)'
+  }
+
   private startDeepLinkWatcher(): void {
     this.deepLinkTimer = setInterval((): void => {
       if (this.appState.appStage !== 'main') {
@@ -96,12 +160,10 @@ struct Index {
         this.openEventDetail(eventId)
       }
     } else if (cleaned.startsWith('flytodo://todo/')) {
-      this.currentTab = 2
-      this.tabsController.changeIndex(2)
+      this.selectTab(2)
       void this.appState.refreshTodos()
     } else if (cleaned.startsWith('flytodo://notes')) {
-      this.currentTab = 1
-      this.tabsController.changeIndex(1)
+      this.selectTab(1)
       void this.appState.refreshNotes()
     } else if (cleaned.startsWith('flytodo://drafts')) {
       this.openDraftBox()
@@ -149,31 +211,377 @@ struct Index {
     this.navPathStack.pushPathByName(AppConstants.ROUTE_SETTINGS, undefined, true)
   }
 
+  private selectTab(index: number): void {
+    if (this.currentTab !== index) {
+      this.currentTab = index
+      if (HdsMaterialCompat.isFloatingStyleSupported()) {
+        this.hdsTabsController.changeIndex(index)
+      } else {
+        this.fallbackTabsController.changeIndex(index)
+      }
+    }
+    if (this.fabMenuOpen) {
+      this.fabMenuOpen = false
+    }
+  }
+
+  private toggleFabMenu(): void {
+    const now = Date.now()
+    if (now - this.lastFabToggleAt < FAB_TOGGLE_DEBOUNCE_MS) {
+      return
+    }
+    this.lastFabToggleAt = now
+    HapticUtil.click()
+    this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, (): void => {
+      this.fabMenuOpen = !this.fabMenuOpen
+    })
+  }
+
+  private getCurrentTabScroller(): Scroller {
+    if (this.currentTab === 1) {
+      return this.notesCtrl.scroller
+    }
+    if (this.currentTab === 2) {
+      return this.todoCtrl.scroller
+    }
+    if (this.currentTab === 3) {
+      return this.meCtrl.scroller
+    }
+    return this.bookCtrl.scroller
+  }
+
+  private getActiveBookCoverUrl(): string {
+    const book = this.appState.getActiveBook()
+    if (!book) {
+      return ''
+    }
+    return MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at)
+  }
+
+  private getBookInitial(book?: EventBookItem): string {
+    const name = (book?.name || '').trim()
+    return name.length > 0 ? name.substring(0, 1) : ''
+  }
+
+  private getTodoFilterBookName(): string {
+    if (!this.appState.todoBookFilterId) {
+      return ''
+    }
+    for (let i = 0; i < this.appState.books.length; i++) {
+      if (this.appState.books[i].id === this.appState.todoBookFilterId) {
+        return this.appState.books[i].name
+      }
+    }
+    return ''
+  }
+
+  private getCurrentTabAccessibilityTitle(): string {
+    if (this.currentTab === 1) {
+      return '笔记'
+    }
+    if (this.currentTab === 2) {
+      const bookName = this.getTodoFilterBookName()
+      return bookName.length > 0 ? `待办 · ${bookName}` : '待办'
+    }
+    if (this.currentTab === 3) {
+      return '我的'
+    }
+    return this.appState.getActiveBook()?.name || '事件簿'
+  }
+
+  private createTitleMenuItem(icon: Resource, action: () => void, label: string): HdsNavigationMenuItemOptions {
+    const iconOptions: HdsNavigationIconOptions = {
+      icon: icon,
+      isEnabled: true,
+      label: label,
+      action: action
+    }
+    const item: HdsNavigationMenuItemOptions = {
+      content: iconOptions
+    }
+    return item
+  }
+
+  private buildCurrentTabMenuItems(): Array<HdsNavigationMenuItemOptions> {
+    if (this.currentTab === 0) {
+      return [
+        this.createTitleMenuItem($r('sys.symbol.label'), (): void => {
+          HapticUtil.soft()
+          this.bookCtrl.openTagManage()
+        }, '标签管理'),
+        this.createTitleMenuItem(
+          this.bookSearchOpen ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+          (): void => {
+            HapticUtil.soft()
+            this.bookCtrl.toggleSearch()
+          },
+          this.bookSearchOpen ? '关闭搜索' : '搜索'
+        ),
+        this.createTitleMenuItem($r('sys.symbol.square_grid_2x2'), (): void => {
+          HapticUtil.soft()
+          this.openBookWall()
+        }, '全部事件簿')
+      ]
+    }
+    if (this.currentTab === 1) {
+      return [
+        this.createTitleMenuItem(
+          this.notesSearchOpen ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+          (): void => {
+            HapticUtil.soft()
+            this.notesCtrl.toggleSearch()
+          },
+          this.notesSearchOpen ? '关闭搜索' : '搜索笔记'
+        ),
+        this.createTitleMenuItem($r('sys.symbol.arrow_clockwise'), (): void => {
+          HapticUtil.soft()
+          this.notesCtrl.refresh()
+        }, '刷新'),
+        this.createTitleMenuItem($r('sys.symbol.plus'), (): void => {
+          HapticUtil.click()
+          this.openComposer('note', '', 'note', this.appState.notesBookFilterId || this.appState.activeBookId)
+        }, '新建笔记')
+      ]
+    }
+    if (this.currentTab === 2) {
+      return [
+        this.createTitleMenuItem(
+          this.todoSearchOpen ? $r('sys.symbol.xmark') : $r('sys.symbol.magnifyingglass'),
+          (): void => {
+            HapticUtil.soft()
+            this.todoCtrl.toggleSearch()
+          },
+          this.todoSearchOpen ? '关闭搜索' : '搜索待办'
+        ),
+        this.createTitleMenuItem($r('sys.symbol.book_pages_fill'), (): void => {
+          HapticUtil.soft()
+          this.todoCtrl.openBookFilter()
+        }, '按事件簿筛选'),
+        this.createTitleMenuItem($r('sys.symbol.plus'), (): void => {
+          HapticUtil.click()
+          this.todoCtrl.openCreateTodo()
+        }, '新建待办')
+      ]
+    }
+    return []
+  }
+
+  private buildCurrentTabTitleBarOptions(): TitleBarContentOptions {
+    const titleOptions: HdsNavigationTitle = {
+      mainTitle: '',
+      mainTitleAccessibilityText: this.getCurrentTabAccessibilityTitle()
+    }
+    const menuOptions: HdsNavigationMenuContentOptions = {
+      value: this.buildCurrentTabMenuItems(),
+      maxCount: 3
+    }
+    return {
+      title: titleOptions,
+      menu: menuOptions,
+      stackBuilder: (): void => this.buildCurrentTabTitleStack()
+    }
+  }
+
   @Builder
-  private buildTabBarItem(index: number, label: string, symbol: Resource) {
-    Column({ space: 3 }) {
+  private buildBookTitleAvatar() {
+    if (this.getActiveBookCoverUrl().length > 0) {
+      Image(this.getActiveBookCoverUrl())
+        .width(HOME_TITLE_BOOK_AVATAR_SIZE)
+        .height(HOME_TITLE_BOOK_AVATAR_SIZE)
+        .borderRadius(8)
+        .objectFit(ImageFit.Cover)
+        .backgroundColor($r('app.color.bg_subtle'))
+    } else {
+      Column() {
+        if (this.getBookInitial(this.appState.getActiveBook()).length > 0) {
+          Text(this.getBookInitial(this.appState.getActiveBook()))
+            .fontSize(13)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
+            .maxLines(1)
+        } else {
+          SymbolGlyph(this.appState.getActiveBook()?.is_default
+            ? $r('sys.symbol.bookmark_fill')
+            : $r('sys.symbol.book_pages_fill'))
+            .fontSize(13)
+            .fontColor(['#FFFFFF'])
+        }
+      }
+      .width(HOME_TITLE_BOOK_AVATAR_SIZE)
+      .height(HOME_TITLE_BOOK_AVATAR_SIZE)
+      .borderRadius(8)
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+      .backgroundColor(this.appState.getActiveBook()?.cover_color || '#0A59F7')
+    }
+  }
+
+  @Builder
+  private buildBookTitleGlassContent() {
+    Row({ space: 7 }) {
+      this.buildBookTitleAvatar()
+
+      Text(this.appState.getActiveBook()?.name || '事件簿')
+        .fontSize(17)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.color_text_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .constraintSize({ maxWidth: 120 })
+
+      SymbolGlyph($r('sys.symbol.chevron_down'))
+        .fontSize(13)
+        .fontColor([$r('app.color.color_text_secondary')])
+    }
+    .height(HOME_TITLE_GLASS_HEIGHT)
+    .padding({ left: 7, right: 12 })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  private buildPlainTitleGlassContent(label: string) {
+    Row() {
+      Text(label)
+        .fontSize(18)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.color_text_primary'))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .constraintSize({ maxWidth: 168 })
+    }
+    .height(HOME_TITLE_GLASS_HEIGHT)
+    .padding({ left: 14, right: 14 })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  private buildBookTitleGlassPill() {
+    if (HomeTitleMaterialCompat.getMaterial() !== undefined) {
+      Row() {
+        this.buildBookTitleGlassContent()
+      }
+      .height(HOME_TITLE_GLASS_HEIGHT)
+      .borderRadius(20)
+      .systemMaterial(HomeTitleMaterialCompat.getMaterial())
+      .onClick(() => {
+        HapticUtil.soft()
+        this.bookCtrl.openBookPicker()
+      })
+    } else {
+      Row() {
+        this.buildBookTitleGlassContent()
+      }
+      .height(HOME_TITLE_GLASS_HEIGHT)
+      .backgroundBlurStyle(BlurStyle.Regular,
+        { colorMode: ThemeColorMode.SYSTEM, adaptiveColor: AdaptiveColor.DEFAULT, scale: 1.0 })
+      .backdropBlur(18)
+      .backgroundColor(this.getHomeTitleGlassBackgroundColor())
+      .border({ width: 1, color: this.getHomeTitleGlassBorderColor(), radius: 20 })
+      .borderRadius(20)
+      .onClick(() => {
+        HapticUtil.soft()
+        this.bookCtrl.openBookPicker()
+      })
+    }
+  }
+
+  @Builder
+  private buildPlainTitleGlassPill(label: string, onTap?: () => void) {
+    if (HomeTitleMaterialCompat.getMaterial() !== undefined) {
+      Row() {
+        this.buildPlainTitleGlassContent(label)
+      }
+      .height(HOME_TITLE_GLASS_HEIGHT)
+      .borderRadius(20)
+      .systemMaterial(HomeTitleMaterialCompat.getMaterial())
+      .onClick(() => {
+        if (onTap) {
+          onTap()
+        }
+      })
+    } else {
+      Row() {
+        this.buildPlainTitleGlassContent(label)
+      }
+      .height(HOME_TITLE_GLASS_HEIGHT)
+      .backgroundBlurStyle(BlurStyle.Regular,
+        { colorMode: ThemeColorMode.SYSTEM, adaptiveColor: AdaptiveColor.DEFAULT, scale: 1.0 })
+      .backdropBlur(18)
+      .backgroundColor(this.getHomeTitleGlassBackgroundColor())
+      .border({ width: 1, color: this.getHomeTitleGlassBorderColor(), radius: 20 })
+      .borderRadius(20)
+      .onClick(() => {
+        if (onTap) {
+          onTap()
+        }
+      })
+    }
+  }
+
+  @Builder
+  private buildCurrentTabTitleStack() {
+    Stack({ alignContent: Alignment.Start }) {
+      Row() {
+        if (this.currentTab === 0) {
+          this.buildBookTitleGlassPill()
+        } else if (this.currentTab === 1) {
+          this.buildPlainTitleGlassPill('笔记')
+        } else if (this.currentTab === 2) {
+          this.buildPlainTitleGlassPill(
+            this.getTodoFilterBookName().length > 0 ? `待办 · ${this.getTodoFilterBookName()}` : '待办',
+            (): void => {
+              HapticUtil.soft()
+              this.todoCtrl.openBookFilter()
+            }
+          )
+        } else {
+          this.buildPlainTitleGlassPill('我的')
+        }
+      }
+      .height(AppConstants.MINI_TITLE_BAR_HEIGHT)
+      .padding({ left: 16, right: 8 })
+      .alignItems(VerticalAlign.Center)
+    }
+    .width('100%')
+    .height(AppConstants.MINI_TITLE_BAR_HEIGHT)
+    .alignContent(Alignment.Start)
+    .hitTestBehavior(HitTestMode.Transparent)
+  }
+
+  @Builder
+  private buildDockTabItem(index: number, label: string, symbol: Resource) {
+    Column({ space: 2 }) {
       Stack({ alignContent: Alignment.TopEnd }) {
         SymbolGlyph(symbol)
-          .fontSize(22)
+          .fontSize(20)
           .fontColor([this.currentTab === index
-            ? $r('app.color.color_brand')
+            ? $r('app.color.accent_blue')
             : $r('app.color.color_icon_secondary')])
         if (index === 2 && this.appState.overdueCount > 0) {
-          Circle({ width: 7, height: 7 })
-            .fill($r('app.color.color_error'))
-            .offset({ x: 3, y: -1 })
+          Text(this.appState.overdueCount > 99 ? '99+' : `${this.appState.overdueCount}`)
+            .fontSize(9.5)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
+            .constraintSize({ minWidth: 16 })
+            .height(16)
+            .padding({ left: 4, right: 4 })
+            .textAlign(TextAlign.Center)
+            .borderRadius(8)
+            .backgroundColor($r('app.color.color_error'))
+            .offset({ x: 8, y: -4 })
         } else if (index === 3 && this.appState.pendingDraftCount > 0) {
           Circle({ width: 7, height: 7 })
             .fill($r('app.color.color_warning'))
-            .offset({ x: 3, y: -1 })
+            .offset({ x: 4, y: -2 })
         }
       }
       Text(label)
         .fontSize(10.5)
         .fontWeight(this.currentTab === index ? FontWeight.Bold : FontWeight.Medium)
         .fontColor(this.currentTab === index
-          ? $r('app.color.color_brand')
+          ? $r('app.color.accent_blue')
           : $r('app.color.color_text_tertiary'))
+        .maxLines(1)
     }
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
@@ -182,9 +590,103 @@ struct Index {
   }
 
   @Builder
-  private buildMainTabContents() {
+  private buildAddMiniBarContent() {
+    Stack({ alignContent: Alignment.Center }) {
+      SymbolGlyph(this.fabMenuOpen ? $r('sys.symbol.xmark') : $r('sys.symbol.plus'))
+        .fontSize(24)
+        .fontColor([this.fabMenuOpen
+          ? $r('app.color.color_text_primary')
+          : $r('app.color.accent_blue')])
+    }
+    .width('100%')
+    .height('100%')
+    .onClick(() => {
+      this.toggleFabMenu()
+    })
+  }
+
+  private createAddMiniBar(): HdsTabsMiniBar {
+    return {
+      miniBarBuilder: (): void => this.buildAddMiniBarContent(),
+      miniBarWidth: { smallWidth: 56, mediumWidth: 56, largeWidth: 56 },
+      miniBarStyle: HdsBarStyle.COLLAPSE,
+      enableMiniBarBackground: true,
+      enableMiniBarClip: true,
+      barLayoutMode: HdsBarLayoutMode.HORIZONTAL,
+      onBarStyleChange: (
+        miniBarStyle: HdsBarStyle,
+        tabBarStyle: HdsBarStyle,
+        miniBarWidth: number,
+        tabBarWidth: number,
+        mode: HdsTabsBarChangeMode
+      ): void => {
+        Logger.info('Index',
+          `HdsTabs barStyleChange mini=${miniBarStyle} tab=${tabBarStyle} mw=${miniBarWidth} tw=${tabBarWidth} mode=${mode}`)
+        if (mode === HdsTabsBarChangeMode.USER_CLICK) {
+          this.toggleFabMenu()
+          if (miniBarStyle === HdsBarStyle.EXPAND) {
+            this.hdsTabsController.applyMiniBarStyle(HdsBarStyle.COLLAPSE)
+          }
+        }
+      }
+    }
+  }
+
+  @Builder
+  private buildFallbackDockTabItem(index: number, label: string, symbol: Resource) {
+    Column({ space: 2 }) {
+      Stack({ alignContent: Alignment.TopEnd }) {
+        SymbolGlyph(symbol)
+          .fontSize(20)
+          .fontColor([this.currentTab === index
+            ? $r('app.color.accent_blue')
+            : $r('app.color.color_icon_secondary')])
+        if (index === 2 && this.appState.overdueCount > 0) {
+          Text(this.appState.overdueCount > 99 ? '99+' : `${this.appState.overdueCount}`)
+            .fontSize(9.5)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
+            .constraintSize({ minWidth: 16 })
+            .height(16)
+            .padding({ left: 4, right: 4 })
+            .textAlign(TextAlign.Center)
+            .borderRadius(8)
+            .backgroundColor($r('app.color.color_error'))
+            .offset({ x: 8, y: -4 })
+        } else if (index === 3 && this.appState.pendingDraftCount > 0) {
+          Circle({ width: 7, height: 7 })
+            .fill($r('app.color.color_warning'))
+            .offset({ x: 4, y: -2 })
+        }
+      }
+      Text(label)
+        .fontSize(10.5)
+        .fontWeight(this.currentTab === index ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.currentTab === index
+          ? $r('app.color.accent_blue')
+          : $r('app.color.color_text_tertiary'))
+        .maxLines(1)
+    }
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .layoutWeight(1)
+    .height(48)
+    .borderRadius(24)
+    .backgroundColor(this.currentTab === index
+      ? $r('app.color.color_brand_container')
+      : Color.Transparent)
+    .clickEffect({ scale: 0.94, level: ClickEffectLevel.LIGHT })
+    .onClick(() => {
+      HapticUtil.soft()
+      this.selectTab(index)
+    })
+  }
+
+  @Builder
+  private buildHdsTabContents() {
     TabContent() {
       BookTabView({
+        controller: this.bookCtrl,
         onOpenEventDetail: (eventId: string) => {
           this.openEventDetail(eventId)
         },
@@ -193,31 +695,31 @@ struct Index {
         }
       })
     }
-    .tabBar(this.buildTabBarItem(0, '事件簿', $r('sys.symbol.book_pages_fill')))
+    .tabBar(this.buildDockTabItem(0, '事件簿', $r('sys.symbol.book_pages_fill')))
 
     TabContent() {
       NotesTabView({
+        controller: this.notesCtrl,
         onOpenEventDetail: (eventId: string) => {
           this.openEventDetail(eventId)
-        },
-        onCreateNote: (bookId: string) => {
-          this.openComposer('note', '', 'note', bookId)
         }
       })
     }
-    .tabBar(this.buildTabBarItem(1, '笔记', $r('sys.symbol.doc_plaintext')))
+    .tabBar(this.buildDockTabItem(1, '笔记', $r('sys.symbol.doc_plaintext')))
 
     TabContent() {
       TodoTabView({
+        controller: this.todoCtrl,
         onOpenEventDetail: (eventId: string) => {
           this.openEventDetail(eventId)
         }
       })
     }
-    .tabBar(this.buildTabBarItem(2, '待办', $r('sys.symbol.checkmark_circle_fill')))
+    .tabBar(this.buildDockTabItem(2, '待办', $r('sys.symbol.checkmark_circle_fill')))
 
     TabContent() {
       MeTabView({
+        controller: this.meCtrl,
         onOpenDraftBox: () => {
           this.openDraftBox()
         },
@@ -229,7 +731,55 @@ struct Index {
         }
       })
     }
-    .tabBar(this.buildTabBarItem(3, '我的', $r('sys.symbol.person_fill')))
+    .tabBar(this.buildDockTabItem(3, '我的', $r('sys.symbol.person_fill')))
+  }
+
+  @Builder
+  private buildFallbackTabContents() {
+    TabContent() {
+      BookTabView({
+        controller: this.bookCtrl,
+        onOpenEventDetail: (eventId: string) => {
+          this.openEventDetail(eventId)
+        },
+        onOpenBookWall: () => {
+          this.openBookWall()
+        }
+      })
+    }
+
+    TabContent() {
+      NotesTabView({
+        controller: this.notesCtrl,
+        onOpenEventDetail: (eventId: string) => {
+          this.openEventDetail(eventId)
+        }
+      })
+    }
+
+    TabContent() {
+      TodoTabView({
+        controller: this.todoCtrl,
+        onOpenEventDetail: (eventId: string) => {
+          this.openEventDetail(eventId)
+        }
+      })
+    }
+
+    TabContent() {
+      MeTabView({
+        controller: this.meCtrl,
+        onOpenDraftBox: () => {
+          this.openDraftBox()
+        },
+        onOpenSettings: () => {
+          this.openSettings()
+        },
+        onOpenServerConnect: () => {
+          this.showServerConnectOverlay = true
+        }
+      })
+    }
   }
 
   @Builder
@@ -238,8 +788,7 @@ struct Index {
       BookWallPage({
         onSelectBook: (bookId: string) => {
           void this.appState.selectActiveBook(bookId)
-          this.currentTab = 0
-          this.tabsController.changeIndex(0)
+          this.selectTab(0)
           this.navPathStack.pop()
         }
       })
@@ -271,10 +820,11 @@ struct Index {
   @Builder
   private buildMainShell() {
     HdsNavigation(this.navPathStack) {
-      Stack({ alignContent: Alignment.BottomEnd }) {
+      Stack({ alignContent: Alignment.Bottom }) {
         if (HdsMaterialCompat.isFloatingStyleSupported()) {
-          HdsTabs({ index: this.currentTab, controller: this.tabsController }) {
-            this.buildMainTabContents()
+          // API 23+ Native Fullscreen HdsTabs with Unified Immersive Floating Bar + MiniBar "+"
+          HdsTabs({ index: this.currentTab, controller: this.hdsTabsController }) {
+            this.buildHdsTabContents()
           }
           .vertical(false)
           .barPosition(BarPosition.End)
@@ -282,18 +832,25 @@ struct Index {
           .barOverlap(true)
           .scrollable(false)
           .barFloatingStyle({
-            barWidth: {
-              smallWidth: this.currentTab === 3 ? 296 : 272,
-              mediumWidth: 320,
-              largeWidth: 360
-            },
-            barSideMargin: this.currentTab === 3 ? 0 : 12,
             barBottomMargin: this.getBottomAvoid() + 12,
-            systemMaterialEffect: HdsMaterialCompat.buildImmersiveSystemMaterialEffect()
+            barSideMargin: 16,
+            systemMaterialEffect: HdsMaterialCompat.buildImmersiveSystemMaterialEffect(),
+            miniBar: this.createAddMiniBar()
+          })
+          .onTabBarClick((idx: number): void => {
+            HapticUtil.soft()
+            if (this.fabMenuOpen) {
+              this.fabMenuOpen = false
+            }
+            if (this.currentTab !== idx) {
+              this.currentTab = idx
+            }
           })
           .onChange((idx: number): void => {
-            this.currentTab = idx
-            if (idx === 3 && this.fabMenuOpen) {
+            if (this.currentTab !== idx) {
+              this.currentTab = idx
+            }
+            if (this.fabMenuOpen) {
               this.fabMenuOpen = false
             }
           })
@@ -301,26 +858,62 @@ struct Index {
           .height('100%')
           .backgroundColor($r('app.color.color_page_bg'))
         } else {
-          // API 21/22 graceful fallback with BlurStyle.COMPONENT_THIN
-          HdsTabs({ index: this.currentTab, controller: this.tabsController }) {
-            this.buildMainTabContents()
+          // Fallback for API < 23
+          Tabs({ index: this.currentTab, controller: this.fallbackTabsController }) {
+            this.buildFallbackTabContents()
           }
-          .vertical(false)
-          .barPosition(BarPosition.End)
-          .barMode(BarMode.Fixed)
-          .barHeight(58 + this.getBottomAvoid() / 2)
-          .barOverlap(true)
-          .barBackgroundBlurStyle(BlurStyle.COMPONENT_THIN)
+          .barHeight(0)
           .scrollable(false)
           .onChange((idx: number): void => {
             this.currentTab = idx
-            if (idx === 3 && this.fabMenuOpen) {
+            if (this.fabMenuOpen) {
               this.fabMenuOpen = false
             }
           })
           .width('100%')
           .height('100%')
           .backgroundColor($r('app.color.color_page_bg'))
+
+          Row({ space: 10 }) {
+            Row({ space: 2 }) {
+              this.buildFallbackDockTabItem(0, '事件簿', $r('sys.symbol.book_pages_fill'))
+              this.buildFallbackDockTabItem(1, '笔记', $r('sys.symbol.doc_plaintext'))
+              this.buildFallbackDockTabItem(2, '待办', $r('sys.symbol.checkmark_circle_fill'))
+              this.buildFallbackDockTabItem(3, '我的', $r('sys.symbol.person_fill'))
+            }
+            .layoutWeight(1)
+            .height(FALLBACK_DOCK_BAR_HEIGHT)
+            .padding({ left: 4, right: 4 })
+            .borderRadius(FALLBACK_DOCK_BAR_HEIGHT / 2)
+            .backgroundBlurStyle(BlurStyle.Regular)
+            .backgroundColor($r('app.color.popup_menu_panel_glass_tint'))
+            .border({ width: 1, color: $r('app.color.color_outline_strong') })
+            .shadow({ radius: 14, color: $r('app.color.popup_menu_panel_shadow'), offsetX: 0, offsetY: 4 })
+            .alignItems(VerticalAlign.Center)
+
+            Stack({ alignContent: Alignment.Center }) {
+              SymbolGlyph(this.fabMenuOpen ? $r('sys.symbol.xmark') : $r('sys.symbol.plus'))
+                .fontSize(24)
+                .fontColor([this.fabMenuOpen
+                  ? $r('app.color.color_text_primary')
+                  : $r('app.color.accent_blue')])
+            }
+            .width(FALLBACK_DOCK_BAR_HEIGHT)
+            .height(FALLBACK_DOCK_BAR_HEIGHT)
+            .borderRadius(FALLBACK_DOCK_BAR_HEIGHT / 2)
+            .backgroundBlurStyle(BlurStyle.Regular)
+            .backgroundColor($r('app.color.popup_menu_panel_glass_tint'))
+            .border({ width: 1, color: $r('app.color.color_outline_strong') })
+            .shadow({ radius: 14, color: $r('app.color.popup_menu_panel_shadow'), offsetX: 0, offsetY: 4 })
+            .clickEffect({ scale: 0.94, level: ClickEffectLevel.LIGHT })
+            .onClick(() => {
+              this.toggleFabMenu()
+            })
+          }
+          .width('100%')
+          .constraintSize({ maxWidth: 460 })
+          .padding({ left: 16, right: 16, bottom: this.getBottomAvoid() + 12 })
+          .alignItems(VerticalAlign.Center)
         }
 
         // Quick Capture 3-Action Speed Dial Overlay
@@ -342,42 +935,16 @@ struct Index {
             }
           })
         }
-
-        // Independent Optical Glass Circular "+" Button (hidden on "我的" tab)
-        if (this.currentTab !== 3) {
-          HdsMiniBarButton({
-            barWidth: 52,
-            barHeight: 52,
-            contentPadding: 4,
-            iconResource: this.fabMenuOpen ? $r('sys.symbol.xmark') : $r('sys.symbol.plus'),
-            iconSize: 24,
-            iconColor: [this.fabMenuOpen
-              ? $r('app.color.color_text_primary')
-              : $r('app.color.color_brand')],
-            materialType: HdsButtonMaterialType.IMMERSIVE,
-            materialLevel: HdsButtonMaterialLevel.ADAPTIVE,
-            fallbackBackgroundColor: $r('app.color.color_bg'),
-            fallbackBorderColor: $r('app.color.color_outline'),
-            fallbackShadowColor: $r('app.color.popup_menu_panel_shadow'),
-            fallbackShadowRadius: 12,
-            fallbackShadowOffsetY: 4,
-            onButtonClick: () => {
-              HapticUtil.click()
-              this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut }, (): void => {
-                this.fabMenuOpen = !this.fabMenuOpen
-              })
-            }
-          })
-          .margin({ right: 12, bottom: this.getBottomAvoid() + 8 })
-        }
       }
       .width('100%')
       .height('100%')
     }
-    .hideTitleBar(true)
     .hideBackButton(true)
+    .hideTitleBar(false)
     .mode(NavigationMode.Stack)
     .titleMode(HdsNavigationTitleMode.MINI)
+    .titleBar(HdsNavigationUtil.buildImmersiveTitleBarOptions(this.buildCurrentTabTitleBarOptions()))
+    .bindToScrollable([this.getCurrentTabScroller()])
     .navDestination(this.buildNavDestination)
     .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP, LayoutSafeAreaEdge.BOTTOM])
     .width('100%')

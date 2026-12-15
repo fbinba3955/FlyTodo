@@ -291,6 +291,7 @@ export struct BookFormSheet {
             }
             .scrollable(ScrollDirection.Horizontal)
             .scrollBar(BarState.Off)
+            .align(Alignment.Start)
             .width('100%')
           }
           .layoutWeight(1)
@@ -530,6 +531,9 @@ export struct BookFormSheet {
       .width('100%')
       .padding({ left: 16, right: 16, top: 14, bottom: 28 })
     }
+    .width('100%')
+    .height('100%')
+    .align(Alignment.TopStart)
     .scrollBar(BarState.Off)
     .backgroundColor($r('app.color.color_page_bg'))
   }

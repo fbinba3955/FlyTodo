@@ -1,20 +1,21 @@
-import { SegmentButtonV2Items } from '@kit.ArkUI'
 import { BookFormSheet } from '../components/BookFormSheet'
 import { BookTagManageSheet } from '../components/BookTagManageSheet'
 import { DeleteEventConfirmPanel } from '../components/DeleteEventConfirmPanel'
 import { EventCardView } from '../components/EventCardView'
 import { FlyGlassActionButton, FlyGlassActionButtonType } from '../designsystem/FlyGlassButton'
 import { FlyImmersiveGlassPanel } from '../designsystem/FlyImmersiveGlassPanel'
-import { FlySegmentedSelector, FlySegmentedSelectorParams } from '../designsystem/FlySegmentedSelector'
+import { LuminousChip } from '../designsystem/LuminousChip'
 import { EventBookItem, EventImageItem, EventItem, TagItem, TodoItem } from '../model/ApiModels'
 import { AppConstants } from '../model/AppConstants'
+import { BookTabActionController } from '../model/HomeTabControllers'
 import { FlyTodoApiClient } from '../network/FlyTodoApiClient'
+import { MediaUrlHelper } from '../network/MediaUrlHelper'
 import { AppStateStore } from '../services/AppStateStore'
 import { HapticUtil } from '../utils/HapticUtil'
-import { MediaUrlHelper } from '../network/MediaUrlHelper'
 
 @ComponentV2
 export struct BookTabView {
+  @Param controller: BookTabActionController = new BookTabActionController()
   @Param onOpenEventDetail: (eventId: string) => void = () => {}
   @Param onOpenBookWall: () => void = () => {}
 
@@ -22,6 +23,7 @@ export struct BookTabView {
   @Local private showTagManage: boolean = false
   @Local private showCreateBook: boolean = false
   @Local private showSearchBar: boolean = false
+  @Local private showAllTagsPanel: boolean = false
   @Local private refreshing: boolean = false
 
   @Local private deleteTargetEvent?: EventItem = undefined
@@ -29,6 +31,25 @@ export struct BookTabView {
   @Local private convertTargetEvent?: EventItem = undefined
 
   private readonly appState: AppStateStore = AppStateStore.getInstance()
+
+  aboutToAppear(): void {
+    this.controller.openBookPicker = (): void => {
+      this.showBookPicker = true
+    }
+    this.controller.openTagManage = (): void => {
+      this.showTagManage = true
+    }
+    this.controller.toggleSearch = (): void => {
+      this.showSearchBar = !this.showSearchBar
+      this.controller.onSearchStateChanged(this.showSearchBar)
+      if (this.showSearchBar) {
+        this.controller.scroller.scrollToIndex(0, true)
+      } else if (this.appState.eventSearchQuery.length > 0) {
+        this.appState.setEventSearchQuery('')
+      }
+    }
+    this.controller.onSearchStateChanged(this.showSearchBar)
+  }
 
   private getTopAvoid(): number {
     return AppStorage.get<number>(AppConstants.TOP_AVOID_HEIGHT) ?? 0
@@ -38,25 +59,36 @@ export struct BookTabView {
     return AppStorage.get<number>(AppConstants.BOTTOM_AVOID_HEIGHT) ?? 0
   }
 
-  private buildArchivedSegmentParams(): FlySegmentedSelectorParams {
-    const p = new FlySegmentedSelectorParams()
-    p.items = new SegmentButtonV2Items([
-      { text: '进行中' },
-      { text: '已归档' },
-      { text: '笔记' }
-    ])
-    p.selectedIndex = this.appState.archivedMode === 'note' ? 2 : (this.appState.archivedMode === 'archived' ? 1 : 0)
-    p.width = 216
-    p.onSelect = (idx: number): void => {
-      if (idx === 2) {
-        this.appState.setArchivedMode('note')
-      } else if (idx === 1) {
-        this.appState.setArchivedMode('archived')
-      } else {
-        this.appState.setArchivedMode('active')
-      }
+  private getBookCoverUrl(book?: EventBookItem): string {
+    if (!book) {
+      return ''
     }
-    return p
+    return MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at)
+  }
+
+  private getBookInitial(book?: EventBookItem): string {
+    const name = (book?.name || '').trim()
+    return name.length > 0 ? name.substring(0, 1) : ''
+  }
+
+  private isTagSelected(tagId: string): boolean {
+    return this.appState.selectedTagIds.indexOf(tagId) >= 0
+  }
+
+  private getArchivedModeLabel(): string {
+    if (this.appState.archivedMode === 'archived') {
+      return '已归档'
+    }
+    if (this.appState.archivedMode === 'note') {
+      const noteCount = this.appState.getActiveBook()?.note_count ?? 0
+      return noteCount > 0 ? `笔记(${noteCount})` : '笔记'
+    }
+    return '进行中'
+  }
+
+  private getNoteMenuLabel(): string {
+    const noteCount = this.appState.getActiveBook()?.note_count ?? 0
+    return noteCount > 0 ? `笔记 (${noteCount})` : '笔记'
   }
 
   private countIncompleteTodos(ev: EventItem): number {
@@ -118,6 +150,261 @@ export struct BookTabView {
     this.convertTargetEvent = undefined
     HapticUtil.click()
     await this.appState.convertEventToNote(ev.id)
+  }
+
+  @Builder
+  private buildBookAvatar(book: EventBookItem | undefined, size: number, radius: number, fontSize: number) {
+    if (this.getBookCoverUrl(book).length > 0) {
+      Image(this.getBookCoverUrl(book))
+        .width(size)
+        .height(size)
+        .borderRadius(radius)
+        .objectFit(ImageFit.Cover)
+        .backgroundColor($r('app.color.bg_subtle'))
+    } else {
+      Column() {
+        if (this.getBookInitial(book).length > 0) {
+          Text(this.getBookInitial(book))
+            .fontSize(fontSize)
+            .fontWeight(FontWeight.Bold)
+            .fontColor('#FFFFFF')
+            .maxLines(1)
+        } else {
+          SymbolGlyph(book?.is_default ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.book_pages_fill'))
+            .fontSize(fontSize)
+            .fontColor(['#FFFFFF'])
+        }
+      }
+      .width(size)
+      .height(size)
+      .borderRadius(radius)
+      .justifyContent(FlexAlign.Center)
+      .alignItems(HorizontalAlign.Center)
+      .backgroundColor(book?.cover_color || '#0A59F7')
+    }
+  }
+
+  @Builder
+  private buildAllTagChipContent() {
+    Row({ space: 3 }) {
+      Text('全部')
+        .fontSize(12.5)
+        .fontWeight(this.appState.selectedTagIds.length === 0 ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.appState.selectedTagIds.length === 0
+          ? $r('app.color.accent_blue')
+          : $r('app.color.color_text_secondary'))
+        .maxLines(1)
+      if (this.appState.selectedTagIds.length === 0) {
+        SymbolGlyph($r('sys.symbol.chevron_down'))
+          .fontSize(11)
+          .fontColor([$r('app.color.accent_blue')])
+      }
+    }
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  private buildTagChipContent(name: string, selected: boolean) {
+    Text(`# ${name}`)
+      .fontSize(12.5)
+      .fontWeight(selected ? FontWeight.Bold : FontWeight.Medium)
+      .fontColor(selected ? $r('app.color.accent_blue') : $r('app.color.color_text_secondary'))
+      .maxLines(1)
+  }
+
+  @Builder
+  private buildStatusChipContent() {
+    Row({ space: 4 }) {
+      Text(this.getArchivedModeLabel())
+        .fontSize(12.5)
+        .fontWeight(600)
+        .fontColor($r('app.color.color_text_primary'))
+        .maxLines(1)
+      SymbolGlyph($r('sys.symbol.chevron_down'))
+        .fontSize(11)
+        .fontColor([$r('app.color.color_text_tertiary')])
+    }
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  private buildStatusMenu() {
+    Menu() {
+      MenuItem({ content: '进行中' })
+        .selected(this.appState.archivedMode === 'active')
+        .selectIcon(true)
+        .contentFont({
+          size: 14,
+          weight: this.appState.archivedMode === 'active' ? FontWeight.Bold : FontWeight.Medium
+        })
+        .contentFontColor(this.appState.archivedMode === 'active'
+          ? $r('app.color.accent_blue')
+          : $r('app.color.color_text_primary'))
+        .onClick(() => {
+          HapticUtil.soft()
+          this.appState.setArchivedMode('active')
+        })
+
+      MenuItem({ content: '已归档' })
+        .selected(this.appState.archivedMode === 'archived')
+        .selectIcon(true)
+        .contentFont({
+          size: 14,
+          weight: this.appState.archivedMode === 'archived' ? FontWeight.Bold : FontWeight.Medium
+        })
+        .contentFontColor(this.appState.archivedMode === 'archived'
+          ? $r('app.color.accent_blue')
+          : $r('app.color.color_text_primary'))
+        .onClick(() => {
+          HapticUtil.soft()
+          this.appState.setArchivedMode('archived')
+        })
+
+      MenuItem({ content: this.getNoteMenuLabel() })
+        .selected(this.appState.archivedMode === 'note')
+        .selectIcon(true)
+        .contentFont({
+          size: 14,
+          weight: this.appState.archivedMode === 'note' ? FontWeight.Bold : FontWeight.Medium
+        })
+        .contentFontColor(this.appState.archivedMode === 'note'
+          ? $r('app.color.accent_blue')
+          : $r('app.color.color_text_primary'))
+        .onClick(() => {
+          HapticUtil.soft()
+          this.appState.setArchivedMode('note')
+        })
+    }
+    .radius(16)
+    .width(156)
+  }
+
+  @Builder
+  private buildAllTagsPanelBody() {
+    Column({ space: 12 }) {
+      Row() {
+        Text(`全部标签 (${this.appState.bookTags.length})`)
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .fontColor($r('app.color.color_text_primary'))
+          .layoutWeight(1)
+
+        Text('管理标签')
+          .fontSize(13)
+          .fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.accent_blue'))
+          .padding({ left: 8, top: 4, bottom: 4 })
+          .onClick(() => {
+            HapticUtil.soft()
+            this.showAllTagsPanel = false
+            this.showTagManage = true
+          })
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Center)
+
+      if (this.appState.bookTags.length === 0) {
+        Text('当前事件簿暂无标签，可点击右上角「管理标签」新建。')
+          .fontSize(13.5)
+          .lineHeight(20)
+          .fontColor($r('app.color.color_text_tertiary'))
+          .width('100%')
+          .padding({ top: 6, bottom: 6 })
+      } else {
+        Text('支持多选标签筛选当前列表')
+          .fontSize(12.5)
+          .fontColor($r('app.color.color_text_tertiary'))
+          .width('100%')
+
+        Scroll() {
+          Flex({ wrap: FlexWrap.Wrap }) {
+            ForEach(this.appState.bookTags, (tag: TagItem) => {
+              Row({ space: 6 }) {
+                Circle({ width: 7, height: 7 })
+                  .fill(tag.color || '#0A59F7')
+                Text(tag.event_count > 0 ? `${tag.name} (${tag.event_count})` : tag.name)
+                  .fontSize(13)
+                  .fontWeight(this.isTagSelected(tag.id) ? FontWeight.Bold : FontWeight.Medium)
+                  .fontColor(this.isTagSelected(tag.id)
+                    ? $r('app.color.accent_blue')
+                    : $r('app.color.color_text_primary'))
+                  .maxLines(1)
+                if (this.isTagSelected(tag.id)) {
+                  SymbolGlyph($r('sys.symbol.checkmark'))
+                    .fontSize(12)
+                    .fontColor([$r('app.color.accent_blue')])
+                }
+              }
+              .height(34)
+              .padding({ left: 10, right: 11 })
+              .borderRadius(999)
+              .backgroundColor(this.isTagSelected(tag.id)
+                ? $r('app.color.accent_blue_soft')
+                : $r('app.color.luminous_chip_bg'))
+              .border({
+                width: 1,
+                color: this.isTagSelected(tag.id)
+                  ? $r('app.color.accent_blue_border')
+                  : $r('app.color.luminous_chip_border')
+              })
+              .alignItems(VerticalAlign.Center)
+              .margin({ right: 8, bottom: 8 })
+              .clickEffect({ scale: 0.96, level: ClickEffectLevel.LIGHT })
+              .onClick(() => {
+                HapticUtil.soft()
+                this.appState.toggleTagFilter(tag.id)
+              })
+            }, (tag: TagItem) => `all_${tag.id}_${tag.event_count}_${this.isTagSelected(tag.id)}`)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .constraintSize({ maxHeight: 260 })
+        .scrollBar(BarState.Off)
+      }
+
+      Row({ space: 10 }) {
+        Column() {
+          FlyGlassActionButton({
+            text: '清空全部',
+            buttonType: FlyGlassActionButtonType.Secondary,
+            clickAction: () => {
+              HapticUtil.soft()
+              this.appState.clearTagFilters()
+              this.showAllTagsPanel = false
+            }
+          })
+        }
+        .layoutWeight(1)
+
+        Column() {
+          FlyGlassActionButton({
+            text: '完成',
+            buttonType: FlyGlassActionButtonType.Primary,
+            clickAction: () => {
+              HapticUtil.soft()
+              this.showAllTagsPanel = false
+            }
+          })
+        }
+        .layoutWeight(1)
+      }
+      .width('100%')
+      .padding({ top: 4 })
+    }
+    .width('100%')
+  }
+
+  @Builder
+  private buildAllTagsPanel() {
+    FlyImmersiveGlassPanel({
+      onBackdropClick: () => {
+        this.showAllTagsPanel = false
+      },
+      panelContent: () => {
+        this.buildAllTagsPanelBody()
+      }
+    })
   }
 
   @Builder
@@ -189,28 +476,11 @@ export struct BookTabView {
       }
       .width('100%')
 
-      List({ space: 8 }) {
-        ForEach(this.appState.books, (book: EventBookItem) => {
-          ListItem() {
+      Scroll() {
+        Column({ space: 8 }) {
+          ForEach(this.appState.books, (book: EventBookItem) => {
             Row({ space: 12 }) {
-              if (book.cover_thumb_url || book.cover_url) {
-                Image(MediaUrlHelper.resolveDisplayUrl(book.cover_thumb_url || book.cover_url || ''))
-                  .width(40)
-                  .height(40)
-                  .borderRadius(12)
-                  .objectFit(ImageFit.Cover)
-              } else {
-                Column() {
-                  SymbolGlyph(book.is_default ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.book_pages_fill'))
-                    .fontSize(18)
-                    .fontColor(['#FFFFFF'])
-                }
-                .width(40)
-                .height(40)
-                .borderRadius(12)
-                .justifyContent(FlexAlign.Center)
-                .backgroundColor(book.cover_color || '#0A59F7')
-              }
+              this.buildBookAvatar(book, 40, 12, 17)
 
               Column({ space: 3 }) {
                 Row({ space: 6 }) {
@@ -252,11 +522,14 @@ export struct BookTabView {
               this.showBookPicker = false
               void this.appState.selectActiveBook(book.id)
             })
-          }
-        }, (b: EventBookItem) => `${b.id}_${b.event_count}_${b.pending_todo_count}`)
+          }, (b: EventBookItem) => `${b.id}_${b.event_count}_${b.pending_todo_count}_${b.updated_at}`)
+        }
+        .width('100%')
       }
       .width('100%')
-      .constraintSize({ maxHeight: 340 })
+      .constraintSize({ maxHeight: 360 })
+      .align(Alignment.TopStart)
+      .scrollBar(BarState.Off)
 
       Row({ space: 10 }) {
         Button('# 管理当前标签')
@@ -286,7 +559,7 @@ export struct BookTabView {
       .width('100%')
     }
     .width('100%')
-    .padding({ left: 16, right: 16, top: 14, bottom: 28 })
+    .padding({ left: 16, right: 16, top: 14, bottom: this.getBottomAvoid() + 20 })
     .backgroundColor($r('app.color.color_page_bg'))
   }
 
@@ -431,241 +704,148 @@ export struct BookTabView {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      Column() {
-        // Top Header Bar
-        Row({ space: 8 }) {
-          Row({ space: 6 }) {
-            if (this.appState.getActiveBook()?.cover_thumb_url || this.appState.getActiveBook()?.cover_url) {
-              Image(MediaUrlHelper.resolveDisplayUrl(
-                this.appState.getActiveBook()?.cover_thumb_url || this.appState.getActiveBook()?.cover_url || ''
-              ))
-                .width(24)
-                .height(24)
-                .borderRadius(7)
-                .objectFit(ImageFit.Cover)
-            } else {
-              Circle({ width: 10, height: 10 })
-                .fill(this.appState.getActiveBook()?.cover_color || '#0A59F7')
-            }
-            Text(this.appState.getActiveBook()?.name || '事件簿')
-              .fontSize(20)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.color_text_primary'))
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .constraintSize({ maxWidth: 165 })
-            SymbolGlyph($r('sys.symbol.chevron_down'))
-              .fontSize(14)
-              .fontColor([$r('app.color.color_text_secondary')])
-          }
-          .padding({ left: 10, right: 12, top: 8, bottom: 8 })
-          .borderRadius(999)
-          .backgroundColor($r('app.color.color_bg'))
-          .clickEffect({ scale: 0.96, level: ClickEffectLevel.LIGHT })
-          .onClick(() => {
-            this.showBookPicker = true
-          })
-
-          Blank()
-
-          // Prominent "# 管理标签" circular icon button
-          Button({ type: ButtonType.Circle }) {
-            Text('#')
-              .fontSize(17)
-              .fontWeight(FontWeight.Bold)
-              .fontColor($r('app.color.color_brand'))
-          }
-          .width(38)
-          .height(38)
-          .backgroundColor($r('app.color.color_brand_container'))
-          .clickEffect({ scale: 0.92, level: ClickEffectLevel.LIGHT })
-          .onClick(() => {
-            HapticUtil.soft()
-            this.showTagManage = true
-          })
-
-          // Search toggle button
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.magnifyingglass'))
-              .fontSize(17)
-              .fontColor([this.showSearchBar ? $r('app.color.color_brand') : $r('app.color.color_text_primary')])
-          }
-          .width(38)
-          .height(38)
-          .backgroundColor($r('app.color.color_bg'))
-          .onClick(() => {
-            this.showSearchBar = !this.showSearchBar
-            if (!this.showSearchBar && this.appState.eventSearchQuery.length > 0) {
-              this.appState.setEventSearchQuery('')
-            }
-          })
-
-          // Sync button
-          Button({ type: ButtonType.Circle }) {
-            SymbolGlyph($r('sys.symbol.arrow_clockwise'))
-              .fontSize(17)
-              .fontColor([$r('app.color.color_text_primary')])
-          }
-          .width(38)
-          .height(38)
-          .backgroundColor($r('app.color.color_bg'))
-          .onClick(() => {
-            HapticUtil.soft()
-            void this.appState.refreshAllOnline()
-          })
-        }
-        .width('100%')
-        .padding({
-          top: this.getTopAvoid() + 8,
-          left: 16,
-          right: 16,
-          bottom: 8
-        })
-
-        // Optional Search Input
-        if (this.showSearchBar) {
-          Row({ space: 8 }) {
-            TextInput({ placeholder: '搜索标题、正文、AI 总结…', text: this.appState.eventSearchQuery })
-              .layoutWeight(1)
-              .height(40)
-              .borderRadius(12)
-              .backgroundColor($r('app.color.color_bg'))
-              .fontColor($r('app.color.color_text_primary'))
-              .placeholderColor($r('app.color.color_text_tertiary'))
-              .onChange((v: string): void => {
-                this.appState.setEventSearchQuery(v)
-              })
-            if (this.appState.eventSearchQuery.length > 0) {
-              Text('清除')
-                .fontSize(13)
-                .fontColor($r('app.color.color_brand'))
-                .onClick(() => {
-                  this.appState.setEventSearchQuery('')
-                })
-            }
-          }
-          .width('100%')
-          .padding({ left: 16, right: 16, bottom: 8 })
-        }
-
-        // Segment Control (进行中 / 已归档) + Book Wall shortcut
-        Row() {
-          FlySegmentedSelector({ params: this.buildArchivedSegmentParams() })
-          Blank()
-          Row({ space: 4 }) {
-            SymbolGlyph($r('sys.symbol.square_grid_2x2'))
-              .fontSize(14)
-              .fontColor([$r('app.color.color_text_secondary')])
-            Text('全部簿')
-              .fontSize(12.5)
-              .fontWeight(FontWeight.Medium)
-              .fontColor($r('app.color.color_text_secondary'))
-          }
-          .padding({ left: 10, right: 10, top: 7, bottom: 7 })
-          .borderRadius(999)
-          .backgroundColor($r('app.color.color_bg'))
-          .onClick(() => {
-            this.onOpenBookWall()
-          })
-        }
-        .width('100%')
-        .padding({ left: 16, right: 16, bottom: 8 })
-
-        // Horizontal multi-select tag pills
-        if (this.appState.bookTags.length > 0) {
-          Scroll() {
-            Row({ space: 8 }) {
-              Text('全部')
-                .fontSize(12.5)
-                .fontWeight(this.appState.selectedTagIds.length === 0 ? FontWeight.Bold : FontWeight.Medium)
-                .fontColor(this.appState.selectedTagIds.length === 0
-                  ? $r('app.color.color_text_on_brand')
-                  : $r('app.color.color_text_secondary'))
-                .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-                .borderRadius(999)
-                .backgroundColor(this.appState.selectedTagIds.length === 0
-                  ? $r('app.color.color_brand')
-                  : $r('app.color.color_bg'))
-                .onClick(() => {
-                  this.appState.clearTagFilters()
-                })
-
-              ForEach(this.appState.bookTags, (tag: TagItem) => {
-                Row({ space: 5 }) {
-                  Circle({ width: 7, height: 7 })
-                    .fill(tag.color || '#0A59F7')
-                  Text(`${tag.name} (${tag.event_count})`)
-                    .fontSize(12.5)
-                    .fontWeight(this.appState.selectedTagIds.indexOf(tag.id) >= 0
-                      ? FontWeight.Bold
-                      : FontWeight.Medium)
-                    .fontColor(this.appState.selectedTagIds.indexOf(tag.id) >= 0
-                      ? $r('app.color.color_on_brand_container')
-                      : $r('app.color.color_text_secondary'))
+      // Full-screen Refresh + Unified Scrollable List (scrolls underneath native HdsNavigation title bar)
+      Refresh({ refreshing: $$this.refreshing }) {
+        List({ space: 12, scroller: this.controller.scroller }) {
+            // Item 0: Scrollable Header Group (Optional Search + Compact Filter Bar)
+            ListItem() {
+              Column({ space: 8 }) {
+                if (this.showSearchBar) {
+                  Search({ value: this.appState.eventSearchQuery, placeholder: '搜索标题、正文、AI 总结…' })
+                    .width('100%')
+                    .height(40)
+                    .margin(0)
+                    .backgroundColor($r('app.color.color_bg'))
+                    .border({ width: 1, color: $r('app.color.color_outline'), radius: 20 })
+                    .placeholderColor($r('app.color.color_text_tertiary'))
+                    .fontColor($r('app.color.color_text_primary'))
+                    .searchIcon({ size: 16, color: $r('app.color.color_icon_secondary') })
+                    .cancelButton({
+                      style: CancelButtonStyle.INPUT,
+                      icon: { size: 15, color: $r('app.color.color_icon_secondary') }
+                    })
+                    .onChange((v: string): void => {
+                      this.appState.setEventSearchQuery(v)
+                    })
                 }
-                .padding({ left: 10, right: 12, top: 6, bottom: 6 })
-                .borderRadius(999)
-                .backgroundColor(this.appState.selectedTagIds.indexOf(tag.id) >= 0
-                  ? $r('app.color.color_brand_container')
-                  : $r('app.color.color_bg'))
-                .border({
-                  width: 1,
-                  color: this.appState.selectedTagIds.indexOf(tag.id) >= 0
-                    ? $r('app.color.color_brand')
-                    : Color.Transparent
-                })
-                .onClick(() => {
-                  this.appState.toggleTagFilter(tag.id)
-                })
-              }, (tag: TagItem) => `${tag.id}_${tag.event_count}_${this.appState.selectedTagIds.indexOf(tag.id) >= 0}`)
-            }
-            .padding({ left: 16, right: 16 })
-          }
-          .scrollable(ScrollDirection.Horizontal)
-          .scrollBar(BarState.Off)
-          .width('100%')
-          .padding({ bottom: 10 })
-        }
 
-        // Main Event Feed List
-        Refresh({ refreshing: $$this.refreshing }) {
-          if (this.appState.eventsLoading && this.appState.events.length === 0) {
-            Column({ space: 12 }) {
-              ForEach([1, 2, 3], (n: number) => {
-                Column({ space: 10 }) {
-                  Row().width('60%').height(18).borderRadius(6).backgroundColor($r('app.color.skeleton_base'))
-                  Row().width('90%').height(14).borderRadius(6).backgroundColor($r('app.color.skeleton_base'))
-                  Row().width('45%').height(14).borderRadius(6).backgroundColor($r('app.color.skeleton_base'))
+                // Single-line Compact Filter Bar: Scrollable Tags (left) + Status Dropdown (right)
+                Row({ space: 8 }) {
+                  Scroll() {
+                    Row({ space: 8 }) {
+                      Row() {
+                        LuminousChip({
+                          chipHeight: 32,
+                          horizontalPadding: 11,
+                          luminousSurfaceColor: this.appState.selectedTagIds.length === 0
+                            ? $r('app.color.accent_blue_soft')
+                            : $r('app.color.luminous_chip_bg'),
+                          luminousBorderColor: this.appState.selectedTagIds.length === 0
+                            ? $r('app.color.accent_blue_border')
+                            : $r('app.color.luminous_chip_border'),
+                          luminousContent: () => {
+                            this.buildAllTagChipContent()
+                          }
+                        })
+                      }
+                      .onClick(() => {
+                        HapticUtil.soft()
+                        if (this.appState.selectedTagIds.length === 0) {
+                          this.showAllTagsPanel = true
+                        } else {
+                          this.appState.clearTagFilters()
+                        }
+                      })
+
+                      ForEach(this.appState.bookTags, (tag: TagItem) => {
+                        Row() {
+                          LuminousChip({
+                            chipHeight: 32,
+                            horizontalPadding: 11,
+                            luminousSurfaceColor: this.isTagSelected(tag.id)
+                              ? $r('app.color.accent_blue_soft')
+                              : $r('app.color.luminous_chip_bg'),
+                            luminousBorderColor: this.isTagSelected(tag.id)
+                              ? $r('app.color.accent_blue_border')
+                              : $r('app.color.luminous_chip_border'),
+                            luminousContent: () => {
+                              this.buildTagChipContent(tag.name, this.isTagSelected(tag.id))
+                            }
+                          })
+                        }
+                        .onClick(() => {
+                          HapticUtil.soft()
+                          this.appState.toggleTagFilter(tag.id)
+                        })
+                      }, (tag: TagItem) => `${tag.id}_${tag.event_count}_${this.isTagSelected(tag.id)}`)
+                    }
+                    .alignItems(VerticalAlign.Center)
+                    .padding({ top: 3, bottom: 3, right: 2 })
+                  }
+                  .layoutWeight(1)
+                  .scrollable(ScrollDirection.Horizontal)
+                  .scrollBar(BarState.Off)
+                  .align(Alignment.Start)
+
+                  // Fixed right status dropdown pill (进行中 / 已归档 / 笔记)
+                  Row() {
+                    LuminousChip({
+                      chipHeight: 32,
+                      horizontalPadding: 11,
+                      luminousSurfaceColor: $r('app.color.luminous_chip_bg'),
+                      luminousBorderColor: $r('app.color.luminous_chip_border'),
+                      luminousContent: () => {
+                        this.buildStatusChipContent()
+                      }
+                    })
+                  }
+                  .padding({ top: 3, bottom: 3 })
+                  .bindMenu(this.buildStatusMenu())
                 }
                 .width('100%')
-                .padding(16)
-                .borderRadius(20)
-                .backgroundColor($r('app.color.color_bg'))
-                .alignItems(HorizontalAlign.Start)
+                .alignItems(VerticalAlign.Center)
+              }
+              .width('100%')
+            }
+
+            if (this.appState.eventsLoading && this.appState.events.length === 0) {
+              ForEach([1, 2, 3], (n: number) => {
+                ListItem() {
+                  Column({ space: 10 }) {
+                    Row().width('60%').height(18).borderRadius(6).backgroundColor($r('app.color.skeleton_base'))
+                    Row().width('90%').height(14).borderRadius(6).backgroundColor($r('app.color.skeleton_base'))
+                    Row().width('45%').height(14).borderRadius(6).backgroundColor($r('app.color.skeleton_base'))
+                  }
+                  .width('100%')
+                  .padding(16)
+                  .borderRadius(20)
+                  .backgroundColor($r('app.color.color_bg'))
+                  .alignItems(HorizontalAlign.Start)
+                }
               }, (n: number) => `sk_${n}`)
-            }
-            .width('100%')
-            .padding({ left: 16, right: 16 })
-          } else if (this.appState.events.length === 0) {
-            Column({ space: 10 }) {
-              SymbolGlyph($r('sys.symbol.doc_plaintext'))
-                .fontSize(44)
-                .fontColor([$r('app.color.color_text_tertiary')])
-              Text(this.appState.archivedMode === 'note'
-                ? '当前事件簿暂无笔记'
-                : (this.appState.archivedMode === 'archived' ? '暂无已归档事件' : '当前事件簿还没有记录'))
-                .fontSize(16)
-                .fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.color_text_secondary'))
-              Text('点击右下角「+」随手拍照、录音或写下 Markdown 事件')
-                .fontSize(13)
-                .fontColor($r('app.color.color_text_tertiary'))
-            }
-            .width('100%')
-            .height('60%')
-            .justifyContent(FlexAlign.Center)
-          } else {
-            List({ space: 12 }) {
+            } else if (this.appState.events.length === 0) {
+              ListItem() {
+                Column({ space: 10 }) {
+                  SymbolGlyph($r('sys.symbol.doc_plaintext'))
+                    .fontSize(44)
+                    .fontColor([$r('app.color.color_text_tertiary')])
+                  Text(this.appState.archivedMode === 'note'
+                    ? '当前事件簿暂无笔记'
+                    : (this.appState.archivedMode === 'archived' ? '暂无已归档事件' : '当前事件簿还没有记录'))
+                    .fontSize(16)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor($r('app.color.color_text_secondary'))
+                  Text('点击右下角「+」随手拍照、录音或写下 Markdown 事件')
+                    .fontSize(13)
+                    .fontColor($r('app.color.color_text_tertiary'))
+                }
+                .width('100%')
+                .constraintSize({ minHeight: 340 })
+                .padding({ top: 48, bottom: 48 })
+                .justifyContent(FlexAlign.Center)
+                .alignItems(HorizontalAlign.Center)
+              }
+            } else {
               ForEach(this.appState.events, (ev: EventItem) => {
                 ListItem() {
                   EventCardView({
@@ -700,14 +880,17 @@ export struct BookTabView {
                 })
               }, (ev: EventItem) => `${ev.id}_${ev.updated_at}_${ev.ai_status}_${ev.is_archived}_${ev.todos.length}`)
             }
-            .width('100%')
-            .height('100%')
-            .padding({ left: 16, right: 16 })
-            .contentEndOffset(AppConstants.TAB_BAR_CONTENT_END_OFFSET + this.getBottomAvoid())
-            .scrollBar(BarState.Off)
           }
+          .width('100%')
+          .height('100%')
+          .padding({ left: 16, right: 16 })
+          .contentStartOffset(this.getTopAvoid() + AppConstants.MINI_TITLE_BAR_HEIGHT + 4)
+          .contentEndOffset(AppConstants.TAB_BAR_CONTENT_END_OFFSET + this.getBottomAvoid())
+          .scrollBar(BarState.Off)
         }
-        .layoutWeight(1)
+        .width('100%')
+        .height('100%')
+        .backgroundColor($r('app.color.color_page_bg'))
         .onRefreshing(() => {
           void Promise.all([
             this.appState.refreshBooks(),
@@ -717,25 +900,40 @@ export struct BookTabView {
             this.refreshing = false
           })
         })
-      }
-      .width('100%')
-      .height('100%')
-      .backgroundColor($r('app.color.color_page_bg'))
-      .bindSheet($$this.showBookPicker, this.buildBookPickerSheet(), {
+
+      Row().width(0).height(0).bindSheet($$this.showBookPicker, this.buildBookPickerSheet(), {
+        detents: [SheetSize.FIT_CONTENT],
+        dragBar: true,
+        showClose: false,
+        backgroundColor: $r('app.color.color_page_bg'),
+        onDisappear: () => {
+          this.showBookPicker = false
+        }
+      })
+
+      Row().width(0).height(0).bindSheet($$this.showTagManage, this.buildTagManageSheet(), {
         detents: [SheetSize.MEDIUM, SheetSize.LARGE],
         dragBar: true,
-        showClose: false
+        showClose: false,
+        backgroundColor: $r('app.color.color_page_bg'),
+        onDisappear: () => {
+          this.showTagManage = false
+        }
       })
-      .bindSheet($$this.showTagManage, this.buildTagManageSheet(), {
-        detents: [SheetSize.MEDIUM, SheetSize.LARGE],
-        dragBar: true,
-        showClose: false
-      })
-      .bindSheet($$this.showCreateBook, this.buildCreateBookSheet(), {
+
+      Row().width(0).height(0).bindSheet($$this.showCreateBook, this.buildCreateBookSheet(), {
         detents: [SheetSize.LARGE],
         dragBar: true,
-        showClose: false
+        showClose: false,
+        backgroundColor: $r('app.color.color_page_bg'),
+        onDisappear: () => {
+          this.showCreateBook = false
+        }
       })
+
+      if (this.showAllTagsPanel) {
+        this.buildAllTagsPanel()
+      }
 
       if (this.deleteTargetEvent) {
         DeleteEventConfirmPanel({

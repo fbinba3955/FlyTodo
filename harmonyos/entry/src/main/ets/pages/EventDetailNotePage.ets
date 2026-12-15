@@ -6,9 +6,11 @@ import { AudioInlinePlayer } from '../components/AudioInlinePlayer'
 import { DeleteEventConfirmPanel } from '../components/DeleteEventConfirmPanel'
 import { FlyMarkdownView } from '../components/FlyMarkdownView'
 import { TodoEditorSheet } from '../components/TodoEditorSheet'
+import { FlyButton } from '../designsystem/FlyButton'
 import { FlyGlassActionButton, FlyGlassActionButtonType } from '../designsystem/FlyGlassButton'
 import { FlyImmersiveGlassPanel } from '../designsystem/FlyImmersiveGlassPanel'
 import { ImmersiveNavPage } from '../designsystem/ImmersiveNavPage'
+import { LuminousChip } from '../designsystem/LuminousChip'
 import { M4aAudioRecorder } from '../media/M4aAudioRecorder'
 import { SandboxFileManager } from '../media/SandboxFileManager'
 import {
@@ -526,7 +528,24 @@ export struct EventDetailNotePage {
         .width('100%')
       ForEach(this.appState.books, (book: EventBookItem) => {
         Row({ space: 10 }) {
-          Circle({ width: 10, height: 10 }).fill(book.cover_color || '#0A59F7')
+          if (MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at).length > 0) {
+            Image(MediaUrlHelper.resolveBookCoverUrl(book.cover_thumb_url, book.cover_url, book.updated_at))
+              .width(28)
+              .height(28)
+              .borderRadius(8)
+              .objectFit(ImageFit.Cover)
+          } else {
+            Stack({ alignContent: Alignment.Center }) {
+              Row()
+                .width(28)
+                .height(28)
+                .borderRadius(8)
+                .backgroundColor(book.cover_color || '#0A59F7')
+              SymbolGlyph(book.is_default ? $r('sys.symbol.bookmark_fill') : $r('sys.symbol.book_pages_fill'))
+                .fontSize(13)
+                .fontColor(['#FFFFFF'])
+            }
+          }
           Text(book.name).fontSize(15).fontColor($r('app.color.color_text_primary')).layoutWeight(1)
           if (this.event && this.event.book_id === book.id) {
             SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([$r('app.color.color_brand')])
@@ -536,10 +555,17 @@ export struct EventDetailNotePage {
         .padding(14)
         .borderRadius(14)
         .backgroundColor($r('app.color.color_bg'))
+        .border({
+          width: this.event && this.event.book_id === book.id ? 1.5 : 1,
+          color: this.event && this.event.book_id === book.id
+            ? $r('app.color.color_brand')
+            : $r('app.color.color_outline')
+        })
+        .alignItems(VerticalAlign.Center)
         .onClick(() => {
           void this.moveToBook(book.id)
         })
-      }, (b: EventBookItem) => b.id)
+      }, (b: EventBookItem) => `${b.id}_${b.updated_at}_${this.event?.book_id === b.id}`)
     }
     .width('100%')
     .padding({ left: 16, right: 16, top: 14, bottom: 28 })
@@ -855,18 +881,29 @@ export struct EventDetailNotePage {
             Column({ space: 14 }) {
               // Top metadata & Book Switcher + Archive button
               Row({ space: 8 }) {
-                Row({ space: 5 }) {
-                  SymbolGlyph($r('sys.symbol.book_pages_fill')).fontSize(13).fontColor([$r('app.color.color_brand')])
-                  Text(this.event.book_name || '事件簿')
-                    .fontSize(12.5)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.color_text_primary'))
-                  SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(11).fontColor([$r('app.color.color_text_tertiary')])
+                Row() {
+                  LuminousChip({
+                    chipHeight: 32,
+                    horizontalPadding: 11,
+                    luminousSurfaceColor: $r('app.color.luminous_chip_bg'),
+                    luminousBorderColor: $r('app.color.luminous_chip_border')
+                  }) {
+                    Row({ space: 5 }) {
+                      SymbolGlyph($r('sys.symbol.book_pages_fill')).fontSize(13).fontColor([$r('app.color.color_brand')])
+                      Text(this.event.book_name || '事件簿')
+                        .fontSize(12.5)
+                        .fontWeight(FontWeight.Medium)
+                        .fontColor($r('app.color.color_text_primary'))
+                        .maxLines(1)
+                        .constraintSize({ maxWidth: 110 })
+                        .textOverflow({ overflow: TextOverflow.Ellipsis })
+                      SymbolGlyph($r('sys.symbol.chevron_down')).fontSize(11).fontColor([$r('app.color.color_text_tertiary')])
+                    }
+                    .alignItems(VerticalAlign.Center)
+                  }
                 }
-                .padding({ left: 10, right: 10, top: 6, bottom: 6 })
-                .borderRadius(999)
-                .backgroundColor($r('app.color.color_bg'))
                 .onClick(() => {
+                  HapticUtil.soft()
                   this.showBookMoveSheet = true
                 })
 
@@ -877,45 +914,67 @@ export struct EventDetailNotePage {
                 Blank()
 
                 if (this.isNoteEntry()) {
-                  Text('笔记')
-                    .fontSize(12)
-                    .fontWeight(FontWeight.Bold)
-                    .fontColor($r('app.color.color_on_brand_container'))
-                    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
-                    .borderRadius(999)
-                    .backgroundColor($r('app.color.color_brand_container'))
+                  LuminousChip({
+                    chipHeight: 30,
+                    horizontalPadding: 11,
+                    chipUseClickEffect: false,
+                    luminousSurfaceColor: $r('app.color.color_brand_container'),
+                    luminousBorderColor: $r('app.color.accent_blue_border')
+                  }) {
+                    Text('笔记')
+                      .fontSize(12)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor($r('app.color.color_on_brand_container'))
+                  }
                 } else {
                   Row({ space: 6 }) {
-                    Button(this.event.is_archived ? '恢复进行中' : '✓ 搞定')
-                      .height(30)
-                      .fontSize(12)
-                      .fontWeight(FontWeight.Medium)
-                      .backgroundColor(this.event.is_archived
-                        ? $r('app.color.color_brand_container')
-                        : $r('app.color.color_success_container'))
-                      .fontColor(this.event.is_archived
+                    FlyButton({
+                      text: this.event.is_archived ? '恢复进行中' : '搞定',
+                      leadingSymbol: this.event.is_archived
+                        ? $r('sys.symbol.arrow_counterclockwise')
+                        : $r('sys.symbol.checkmark'),
+                      leadingSymbolSize: 12,
+                      leadingSymbolColor: this.event.is_archived
                         ? $r('app.color.color_on_brand_container')
-                        : $r('app.color.color_success'))
-                      .borderRadius(999)
-                      .onClick(() => {
+                        : $r('app.color.color_success'),
+                      textColor: this.event.is_archived
+                        ? $r('app.color.color_on_brand_container')
+                        : $r('app.color.color_success'),
+                      textFontSize: 12,
+                      buttonHeight: 32,
+                      horizontalPadding: 11,
+                      cornerRadius: 999,
+                      buttonBackgroundColor: this.event.is_archived
+                        ? $r('app.color.color_brand_container')
+                        : $r('app.color.color_success_container'),
+                      buttonBorderColor: this.event.is_archived
+                        ? $r('app.color.accent_blue_border')
+                        : $r('app.color.color_outline'),
+                      clickAction: () => {
                         void this.toggleArchive()
-                      })
+                      }
+                    })
 
-                    Button('转笔记')
-                      .height(30)
-                      .fontSize(12)
-                      .fontWeight(FontWeight.Medium)
-                      .backgroundColor($r('app.color.color_brand_container'))
-                      .fontColor($r('app.color.color_on_brand_container'))
-                      .borderRadius(999)
-                      .onClick(() => {
+                    FlyButton({
+                      text: '转笔记',
+                      textColor: $r('app.color.color_on_brand_container'),
+                      textFontSize: 12,
+                      buttonHeight: 32,
+                      horizontalPadding: 11,
+                      cornerRadius: 999,
+                      buttonBackgroundColor: $r('app.color.color_brand_container'),
+                      buttonBorderColor: $r('app.color.accent_blue_border'),
+                      clickAction: () => {
                         HapticUtil.soft()
                         this.showConvertPanel = true
-                      })
+                      }
+                    })
                   }
+                  .alignItems(VerticalAlign.Center)
                 }
               }
               .width('100%')
+              .alignItems(VerticalAlign.Center)
 
               // Borderless Big Title + Inline Tags Card
               Column({ space: 10 }) {
@@ -951,6 +1010,7 @@ export struct EventDetailNotePage {
                     .padding({ left: 10, right: 8, top: 5, bottom: 5 })
                     .borderRadius(999)
                     .backgroundColor($r('app.color.bg_subtle'))
+                    .border({ width: 1, color: $r('app.color.color_outline') })
                     .margin({ right: 6, bottom: 6 })
                   }, (t: EventTagRef) => t.id)
 
@@ -961,6 +1021,7 @@ export struct EventDetailNotePage {
                   .padding({ left: 10, right: 10, top: 5, bottom: 5 })
                   .borderRadius(999)
                   .backgroundColor($r('app.color.color_brand_container'))
+                  .border({ width: 1, color: $r('app.color.accent_blue_border') })
                   .margin({ right: 6, bottom: 6 })
                   .onClick(() => {
                     this.showTagPickSheet = true
@@ -972,6 +1033,7 @@ export struct EventDetailNotePage {
               .padding(16)
               .borderRadius(20)
               .backgroundColor($r('app.color.color_bg'))
+              .border({ width: 1, color: $r('app.color.color_outline') })
 
               // AI Summary & Key Info Card (Markdown)
               if (this.event.ai_status === 'failed') {
@@ -985,20 +1047,27 @@ export struct EventDetailNotePage {
                     .fontSize(13)
                     .fontColor($r('app.color.color_text_secondary'))
                     .width('100%')
-                  Button('重试 AI 分析')
-                    .height(34)
-                    .fontSize(13)
-                    .backgroundColor($r('app.color.color_brand'))
-                    .fontColor('#FFFFFF')
-                    .borderRadius(10)
-                    .onClick(() => {
+                  FlyButton({
+                    text: '重试 AI 分析',
+                    leadingSymbol: $r('sys.symbol.wand_and_stars'),
+                    leadingSymbolColor: $r('app.color.color_text_on_brand'),
+                    textColor: $r('app.color.color_text_on_brand'),
+                    textFontSize: 12.5,
+                    buttonHeight: 34,
+                    cornerRadius: 12,
+                    buttonBackgroundColor: $r('app.color.color_brand'),
+                    buttonBorderColor: $r('app.color.color_brand'),
+                    clickAction: () => {
                       this.showAnalyzePanel = true
-                    })
+                    }
+                  })
                 }
                 .width('100%')
+                .alignItems(HorizontalAlign.Start)
                 .padding(14)
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_error_container'))
+                .border({ width: 1, color: $r('app.color.color_outline') })
               } else if (this.event.ai_status === 'pending' || this.event.ai_status === 'processing') {
                 Row({ space: 10 }) {
                   LoadingProgress().width(18).height(18).color($r('app.color.color_brand'))
@@ -1011,6 +1080,7 @@ export struct EventDetailNotePage {
                 .padding(16)
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_brand_container'))
+                .border({ width: 1, color: $r('app.color.accent_blue_border') })
               } else if (this.aiBriefDraft || this.aiSummaryDraft || this.editingAi) {
                 Column({ space: 10 }) {
                   Row() {
@@ -1019,21 +1089,29 @@ export struct EventDetailNotePage {
                       .fontWeight(FontWeight.Bold)
                       .fontColor($r('app.color.color_brand'))
                       .layoutWeight(1)
-                    Text(this.editingAi ? '预览' : '编辑')
-                      .fontSize(13)
-                      .fontWeight(FontWeight.Medium)
-                      .fontColor($r('app.color.color_brand'))
-                      .onClick(() => {
+                    FlyButton({
+                      text: this.editingAi ? '预览' : '编辑',
+                      textFontSize: 12,
+                      textColor: $r('app.color.color_brand'),
+                      buttonHeight: 28,
+                      horizontalPadding: 10,
+                      cornerRadius: 999,
+                      buttonBackgroundColor: $r('app.color.fly_button_bg'),
+                      buttonBorderColor: $r('app.color.fly_button_border'),
+                      clickAction: () => {
                         this.editingAi = !this.editingAi
-                      })
+                      }
+                    })
                   }
                   .width('100%')
+                  .alignItems(VerticalAlign.Center)
 
                   if (this.editingAi) {
                     TextInput({ placeholder: '一句话摘要（展示在事件列表）', text: this.aiBriefDraft })
                       .height(40)
                       .borderRadius(10)
                       .backgroundColor($r('app.color.bg_subtle'))
+                      .border({ width: 1, color: $r('app.color.color_outline') })
                       .fontSize(13.5)
                       .fontColor($r('app.color.color_text_primary'))
                       .onChange((v: string): void => {
@@ -1044,6 +1122,7 @@ export struct EventDetailNotePage {
                       .constraintSize({ minHeight: 120 })
                       .borderRadius(10)
                       .backgroundColor($r('app.color.bg_subtle'))
+                      .border({ width: 1, color: $r('app.color.color_outline') })
                       .fontSize(14)
                       .fontColor($r('app.color.color_text_primary'))
                       .onChange((v: string): void => {
@@ -1068,6 +1147,7 @@ export struct EventDetailNotePage {
                 .padding(16)
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_bg'))
+                .border({ width: 1, color: $r('app.color.color_outline') })
                 .alignItems(HorizontalAlign.Start)
               }
 
@@ -1079,21 +1159,29 @@ export struct EventDetailNotePage {
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.color_text_primary'))
                     .layoutWeight(1)
-                  Text(this.editingNote ? '预览' : '编辑')
-                    .fontSize(13)
-                    .fontWeight(FontWeight.Medium)
-                    .fontColor($r('app.color.color_brand'))
-                    .onClick(() => {
+                  FlyButton({
+                    text: this.editingNote ? '预览' : '编辑',
+                    textFontSize: 12,
+                    textColor: $r('app.color.color_brand'),
+                    buttonHeight: 28,
+                    horizontalPadding: 10,
+                    cornerRadius: 999,
+                    buttonBackgroundColor: $r('app.color.fly_button_bg'),
+                    buttonBorderColor: $r('app.color.fly_button_border'),
+                    clickAction: () => {
                       this.editingNote = !this.editingNote
-                    })
+                    }
+                  })
                 }
                 .width('100%')
+                .alignItems(VerticalAlign.Center)
 
                 if (this.editingNote) {
                   TextArea({ placeholder: '使用 Markdown 补充事件正文、链接或备注…', text: this.noteDraft })
                     .width('100%')
                     .constraintSize({ minHeight: 110 })
                     .backgroundColor($r('app.color.bg_subtle'))
+                    .border({ width: 1, color: $r('app.color.color_outline') })
                     .borderRadius(12)
                     .fontSize(15)
                     .lineHeight(23)
@@ -1124,6 +1212,7 @@ export struct EventDetailNotePage {
               .padding(16)
               .borderRadius(20)
               .backgroundColor($r('app.color.color_bg'))
+              .border({ width: 1, color: $r('app.color.color_outline') })
 
               // Independent Interactive Related Todos Section (hidden for Notes)
               if (!this.isNoteEntry()) {
@@ -1148,9 +1237,11 @@ export struct EventDetailNotePage {
                             ? $r('app.color.color_brand')
                             : $r('app.color.chk_border')])
                       }
-                      .width(36)
-                      .height(36)
-                      .justifyContent(FlexAlign.Center)
+                      .width(24)
+                      .height(32)
+                      .justifyContent(FlexAlign.Start)
+                      .alignItems(VerticalAlign.Center)
+                      .responseRegion({ x: -8, y: -6, width: 40, height: 44 })
                       .onClick(() => {
                         HapticUtil.soft()
                         void this.appState.toggleTodoStatus(todo).then((): void => {
@@ -1167,6 +1258,7 @@ export struct EventDetailNotePage {
                           .decoration({
                             type: todo.status === 'done' ? TextDecorationType.LineThrough : TextDecorationType.None
                           })
+                          .textAlign(TextAlign.Start)
                           .width('100%')
                         if (todo.due_at) {
                           Text(DateTimeUtil.formatDueLabel(todo.due_at))
@@ -1184,6 +1276,7 @@ export struct EventDetailNotePage {
                       })
                     }
                     .width('100%')
+                    .alignItems(VerticalAlign.Center)
                     .padding({ top: 4, bottom: 4 })
                   }, (t: TodoItem) => `${t.id}_${t.status}_${t.updated_at}`)
 
@@ -1194,6 +1287,7 @@ export struct EventDetailNotePage {
                       .height(38)
                       .borderRadius(10)
                       .backgroundColor($r('app.color.bg_subtle'))
+                      .border({ width: 1, color: $r('app.color.color_outline') })
                       .fontSize(13.5)
                       .fontColor($r('app.color.color_text_primary'))
                       .onChange((v: string): void => {
@@ -1202,22 +1296,29 @@ export struct EventDetailNotePage {
                       .onSubmit(() => {
                         void this.addInlineTodo()
                       })
-                    Button('添加')
-                      .height(38)
-                      .fontSize(13)
-                      .backgroundColor($r('app.color.color_brand_container'))
-                      .fontColor($r('app.color.color_on_brand_container'))
-                      .borderRadius(10)
-                      .onClick(() => {
+                    FlyButton({
+                      text: '添加',
+                      textFontSize: 13,
+                      textColor: $r('app.color.color_on_brand_container'),
+                      buttonHeight: 38,
+                      horizontalPadding: 14,
+                      cornerRadius: 10,
+                      buttonBackgroundColor: $r('app.color.color_brand_container'),
+                      buttonBorderColor: $r('app.color.accent_blue_border'),
+                      clickAction: () => {
                         void this.addInlineTodo()
-                      })
+                      }
+                    })
                   }
                   .width('100%')
+                  .alignItems(VerticalAlign.Center)
                 }
                 .width('100%')
+                .alignItems(HorizontalAlign.Start)
                 .padding(16)
                 .borderRadius(20)
                 .backgroundColor($r('app.color.color_bg'))
+                .border({ width: 1, color: $r('app.color.color_outline') })
               }
 
               // Photo Gallery (Add / Delete / Reorder / Fullscreen Lightbox)
@@ -1228,17 +1329,25 @@ export struct EventDetailNotePage {
                     .fontWeight(FontWeight.Bold)
                     .fontColor($r('app.color.color_text_primary'))
                     .layoutWeight(1)
-                  Button('+ 追加图片')
-                    .height(30)
-                    .fontSize(12)
-                    .backgroundColor($r('app.color.color_brand_container'))
-                    .fontColor($r('app.color.color_on_brand_container'))
-                    .borderRadius(999)
-                    .onClick(() => {
+                  FlyButton({
+                    text: '追加图片',
+                    leadingSymbol: $r('sys.symbol.plus'),
+                    leadingSymbolSize: 12,
+                    leadingSymbolColor: $r('app.color.color_on_brand_container'),
+                    textColor: $r('app.color.color_on_brand_container'),
+                    textFontSize: 12,
+                    buttonHeight: 30,
+                    horizontalPadding: 11,
+                    cornerRadius: 999,
+                    buttonBackgroundColor: $r('app.color.color_brand_container'),
+                    buttonBorderColor: $r('app.color.accent_blue_border'),
+                    clickAction: () => {
                       void this.appendImages()
-                    })
+                    }
+                  })
                 }
                 .width('100%')
+                .alignItems(VerticalAlign.Center)
 
                 if (this.event.images.length > 0) {
                   Grid() {
@@ -1274,6 +1383,8 @@ export struct EventDetailNotePage {
                                 .layoutWeight(1)
                                 .height(24)
                                 .fontSize(11)
+                                .borderRadius(8)
+                                .border({ width: 1, color: $r('app.color.color_outline') })
                                 .enabled(idx > 0)
                                 .backgroundColor($r('app.color.bg_subtle'))
                                 .fontColor($r('app.color.color_text_secondary'))
@@ -1284,6 +1395,8 @@ export struct EventDetailNotePage {
                                 .layoutWeight(1)
                                 .height(24)
                                 .fontSize(11)
+                                .borderRadius(8)
+                                .border({ width: 1, color: $r('app.color.color_outline') })
                                 .enabled(idx < this.event!.images.length - 1)
                                 .backgroundColor($r('app.color.bg_subtle'))
                                 .fontColor($r('app.color.color_text_secondary'))
@@ -1308,6 +1421,7 @@ export struct EventDetailNotePage {
               .padding(16)
               .borderRadius(20)
               .backgroundColor($r('app.color.color_bg'))
+              .border({ width: 1, color: $r('app.color.color_outline') })
 
               // Audio Attachments (Add / Record / Play / Delete)
               Column({ space: 10 }) {
@@ -1318,27 +1432,46 @@ export struct EventDetailNotePage {
                     .fontColor($r('app.color.color_text_primary'))
                     .layoutWeight(1)
 
-                  Button(this.isRecordingExtra ? `停止 (${DateTimeUtil.formatDuration(this.extraRecSec)})` : '🎙️ 录音')
-                    .height(30)
-                    .fontSize(12)
-                    .backgroundColor(this.isRecordingExtra ? $r('app.color.color_error') : $r('app.color.bg_subtle'))
-                    .fontColor(this.isRecordingExtra ? '#FFFFFF' : $r('app.color.color_text_primary'))
-                    .borderRadius(999)
-                    .onClick(() => {
+                  FlyButton({
+                    text: this.isRecordingExtra ? `停止 (${DateTimeUtil.formatDuration(this.extraRecSec)})` : '录音',
+                    leadingSymbol: $r('sys.symbol.mic'),
+                    leadingSymbolSize: 12,
+                    leadingSymbolColor: this.isRecordingExtra ? '#FFFFFF' : $r('app.color.color_icon_secondary'),
+                    textColor: this.isRecordingExtra ? '#FFFFFF' : $r('app.color.color_text_primary'),
+                    textFontSize: 12,
+                    buttonHeight: 30,
+                    horizontalPadding: 11,
+                    cornerRadius: 999,
+                    buttonBackgroundColor: this.isRecordingExtra
+                      ? $r('app.color.color_error')
+                      : $r('app.color.fly_button_bg'),
+                    buttonBorderColor: this.isRecordingExtra
+                      ? $r('app.color.color_error')
+                      : $r('app.color.fly_button_border'),
+                    clickAction: () => {
                       void this.toggleExtraRecording()
-                    })
+                    }
+                  })
 
-                  Button('+ 音频')
-                    .height(30)
-                    .fontSize(12)
-                    .backgroundColor($r('app.color.color_brand_container'))
-                    .fontColor($r('app.color.color_on_brand_container'))
-                    .borderRadius(999)
-                    .onClick(() => {
+                  FlyButton({
+                    text: '音频',
+                    leadingSymbol: $r('sys.symbol.plus'),
+                    leadingSymbolSize: 12,
+                    leadingSymbolColor: $r('app.color.color_on_brand_container'),
+                    textColor: $r('app.color.color_on_brand_container'),
+                    textFontSize: 12,
+                    buttonHeight: 30,
+                    horizontalPadding: 11,
+                    cornerRadius: 999,
+                    buttonBackgroundColor: $r('app.color.color_brand_container'),
+                    buttonBorderColor: $r('app.color.accent_blue_border'),
+                    clickAction: () => {
                       void this.appendAudioFile()
-                    })
+                    }
+                  })
                 }
                 .width('100%')
+                .alignItems(VerticalAlign.Center)
 
                 ForEach(this.event.audios, (aud: EventAudioItem) => {
                   AudioInlinePlayer({
@@ -1359,6 +1492,7 @@ export struct EventDetailNotePage {
               .padding(16)
               .borderRadius(20)
               .backgroundColor($r('app.color.color_bg'))
+              .border({ width: 1, color: $r('app.color.color_outline') })
             }
             .width('100%')
             .padding({
@@ -1369,13 +1503,42 @@ export struct EventDetailNotePage {
             })
           }
           .scrollBar(BarState.Off)
+          .align(Alignment.TopStart)
           .width('100%')
           .height('100%')
           .backgroundColor($r('app.color.color_page_bg'))
-          .bindSheet($$this.showBookMoveSheet, this.buildBookMoveSheet(), { detents: [SheetSize.MEDIUM], dragBar: true })
-          .bindSheet($$this.showTagPickSheet, this.buildTagPickSheet(), { detents: [SheetSize.MEDIUM], dragBar: true })
-          .bindSheet($$this.showTodoEditor, this.buildTodoEditorSheet(), { detents: [SheetSize.MEDIUM, SheetSize.LARGE], dragBar: true })
         }
+
+        Row().width(0).height(0).bindSheet($$this.showBookMoveSheet, this.buildBookMoveSheet(), {
+          detents: [SheetSize.MEDIUM],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showBookMoveSheet = false
+          }
+        })
+
+        Row().width(0).height(0).bindSheet($$this.showTagPickSheet, this.buildTagPickSheet(), {
+          detents: [SheetSize.MEDIUM],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showTagPickSheet = false
+          }
+        })
+
+        Row().width(0).height(0).bindSheet($$this.showTodoEditor, this.buildTodoEditorSheet(), {
+          detents: [SheetSize.MEDIUM, SheetSize.LARGE],
+          dragBar: true,
+          showClose: false,
+          backgroundColor: $r('app.color.color_page_bg'),
+          onDisappear: () => {
+            this.showTodoEditor = false
+            this.editingTodo = undefined
+          }
+        })
 
         if (this.showAnalyzePanel) {
           this.buildAnalyzePanel()
