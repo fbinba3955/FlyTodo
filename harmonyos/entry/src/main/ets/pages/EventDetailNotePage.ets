@@ -1131,12 +1131,7 @@ export struct EventDetailNotePage {
                       })
                   } else {
                     if (this.aiBriefDraft.trim().length > 0) {
-                      Text(this.aiBriefDraft.trim())
-                        .fontSize(14.5)
-                        .fontWeight(FontWeight.Medium)
-                        .lineHeight(22)
-                        .fontColor($r('app.color.color_text_primary'))
-                        .width('100%')
+                      FlyMarkdownView({ content: this.aiBriefDraft.trim() })
                     }
                     if (this.aiSummaryDraft.trim().length > 0) {
                       FlyMarkdownView({ content: this.aiSummaryDraft })

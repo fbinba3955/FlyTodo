@@ -68,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -407,9 +406,9 @@ fun MainShellScreen(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = if (speedDialExpanded) "关闭快记菜单" else "展开快记菜单",
-                            tint = colors.accentBlue,
+                            tint = if (colors.isDark) Color(0xFFF4F6FA) else Color(0xFF171C26),
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(26.dp)
                                 .rotate(fabRotation),
                         )
                     }
@@ -429,8 +428,8 @@ private fun RowScope.FloatingGlassTabItem(
 ) {
     val colors = FlyTodoTheme.colors
     val darkGlass = colors.isDark
-    val selectedColor = colors.accentBlue
-    val restingColor = if (darkGlass) Color(0xFFE5E7EB).copy(alpha = 0.72f) else Color(0xFF4B5563)
+    val selectedColor = if (darkGlass) Color(0xFFF4F6FA) else Color(0xFF171C26)
+    val restingColor = if (darkGlass) Color(0xFFE5E7EB).copy(alpha = 0.66f) else Color(0xFF4B5563)
 
     val foreground by animateColorAsState(
         targetValue = if (selected) selectedColor else restingColor,
@@ -516,11 +515,16 @@ private fun SpeedDialGlassActionItem(
 ) {
     val colors = FlyTodoTheme.colors
     val palette = if (colors.isDark) {
-        MobileLiquidGlassDefaults.neutralDark().copy(fillColor = Color(0xEB1A1E28))
+        MobileLiquidGlassDefaults.neutralDark().copy(
+            fillColor = Color(0xD6161921),
+            rimBaseColor = Color(0x26FFFFFF),
+        )
     } else {
-        MobileLiquidGlassDefaults.neutralLight().copy(fillColor = Color(0xF5FFFFFF))
+        MobileLiquidGlassDefaults.neutralLight().copy(
+            fillColor = Color(0xEBFFFFFF),
+            rimBaseColor = Color(0x1C0F172A),
+        )
     }
-    val shadowColor = Color.Black.copy(alpha = if (colors.isDark) 0.28f else 0.10f)
 
     Row(
         modifier = Modifier.flymbyClickable(role = Role.Button, onClick = onClick),
@@ -529,10 +533,9 @@ private fun SpeedDialGlassActionItem(
     ) {
         Box(
             modifier = Modifier
-                .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = shadowColor, spotColor = shadowColor)
-                .clip(RoundedCornerShape(16.dp))
-                .mobileLiquidGlassSurface(shape = RoundedCornerShape(16.dp), palette = palette)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .mobileLiquidGlassSurface(shape = RoundedCornerShape(14.dp), palette = palette)
+                .padding(horizontal = 13.dp, vertical = 8.dp),
         ) {
             Column(horizontalAlignment = Alignment.End) {
                 Text(
@@ -551,8 +554,7 @@ private fun SpeedDialGlassActionItem(
 
         Box(
             modifier = Modifier
-                .size(46.dp)
-                .shadow(4.dp, CircleShape, ambientColor = shadowColor, spotColor = shadowColor)
+                .size(44.dp)
                 .clip(CircleShape)
                 .mobileLiquidGlassSurface(shape = CircleShape, palette = palette),
             contentAlignment = Alignment.Center,
@@ -561,7 +563,7 @@ private fun SpeedDialGlassActionItem(
                 imageVector = icon,
                 contentDescription = label,
                 tint = iconTint,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(21.dp),
             )
         }
     }

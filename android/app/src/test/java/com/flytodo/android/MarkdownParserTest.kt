@@ -77,4 +77,17 @@ class MarkdownParserTest {
         assertEquals("val x = 42", code.code)
         assertEquals(MarkdownBlock.HorizontalRule, blocks[1])
     }
+
+    @Test
+    fun `parses markdown links angle links and bare urls with trailing punctuation`() {
+        val sample = "参考 [FlyTodo](https://github.com/fbinba3955/FlyTodo)，地址 https://example.com/path_(1)，官网 www.flytodo.app。详见 <https://docs.example.com/guide>！"
+        val inlines = MarkdownParser.parseInlines(sample)
+        val links = inlines.filterIsInstance<MarkdownInline.Link>()
+
+        assertEquals(4, links.size)
+        assertEquals(MarkdownInline.Link("FlyTodo", "https://github.com/fbinba3955/FlyTodo"), links[0])
+        assertEquals(MarkdownInline.Link("https://example.com/path_(1)", "https://example.com/path_(1)"), links[1])
+        assertEquals(MarkdownInline.Link("www.flytodo.app", "https://www.flytodo.app"), links[2])
+        assertEquals(MarkdownInline.Link("https://docs.example.com/guide", "https://docs.example.com/guide"), links[3])
+    }
 }

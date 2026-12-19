@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 复用自 Flymby Android：统一液态玻璃按钮语义变体。 */
+/** 对齐 Flymby Android 方案 A（平薄光幕）：统一操作按钮语义变体。 */
 enum class MobileGlassButtonVariant {
     Normal,
     Primary,
@@ -48,6 +48,8 @@ enum class MobileGlassButtonVariant {
 
 @Immutable
 data class MobileGlassButtonVisualSpec(
+    val containerColor: Color,
+    val borderColor: Color,
     val contentColor: Color,
     val fontWeight: FontWeight,
 )
@@ -60,70 +62,128 @@ object MobileGlassButtonDefaults {
     val MinHeight: Dp = 40.dp
     const val DisabledAlpha: Float = 0.45f
 
+    /** 方案 A 平薄光幕按钮色板：Primary 为唯一高对比无边实心，次要按钮为 0.5dp 发丝平薄面，语义按钮为低饱和轻色渍。 */
     fun visualSpec(
         variant: MobileGlassButtonVariant,
         darkTheme: Boolean,
     ): MobileGlassButtonVisualSpec = when (variant) {
-        MobileGlassButtonVariant.Normal -> MobileGlassButtonVisualSpec(
-            contentColor = if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF0B1220),
-            fontWeight = FontWeight.Medium,
-        )
-        MobileGlassButtonVariant.Emphasized -> MobileGlassButtonVisualSpec(
-            contentColor = if (darkTheme) Color(0xFFF5F5F5) else Color(0xFF202020),
-            fontWeight = FontWeight.SemiBold,
-        )
-        MobileGlassButtonVariant.Primary,
-        MobileGlassButtonVariant.Danger,
-        MobileGlassButtonVariant.Warning,
-        MobileGlassButtonVariant.Success,
-        -> MobileGlassButtonVisualSpec(
-            contentColor = Color.White,
-            fontWeight = FontWeight.SemiBold,
-        )
+        MobileGlassButtonVariant.Normal -> if (darkTheme) {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x14FFFFFF),
+                borderColor = Color(0x24FFFFFF),
+                contentColor = Color(0xFFF3F5FA),
+                fontWeight = FontWeight.Medium,
+            )
+        } else {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0xC7FFFFFF),
+                borderColor = Color(0x1C0F172A),
+                contentColor = Color(0xFF171D28),
+                fontWeight = FontWeight.Medium,
+            )
+        }
+
+        MobileGlassButtonVariant.Primary -> if (darkTheme) {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0xFFF4F6FA),
+                borderColor = Color.Transparent,
+                contentColor = Color(0xFF11151D),
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0xFF171C26),
+                borderColor = Color.Transparent,
+                contentColor = Color(0xFFFFFFFF),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        MobileGlassButtonVariant.Emphasized -> if (darkTheme) {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x29FFFFFF),
+                borderColor = Color(0x3DFFFFFF),
+                contentColor = Color(0xFFFFFFFF),
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x17171C26),
+                borderColor = Color(0x240F172A),
+                contentColor = Color(0xFF171C26),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        MobileGlassButtonVariant.Danger -> if (darkTheme) {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x29EF4444),
+                borderColor = Color(0x4DF87171),
+                contentColor = Color(0xFFFCA5A5),
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x1ADC2626),
+                borderColor = Color(0x38DC2626),
+                contentColor = Color(0xFFDC2626),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        MobileGlassButtonVariant.Warning -> if (darkTheme) {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x26F59E0B),
+                borderColor = Color(0x47FBBF24),
+                contentColor = Color(0xFFFCD34D),
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x1AD97706),
+                borderColor = Color(0x38D97706),
+                contentColor = Color(0xFFB45309),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        MobileGlassButtonVariant.Success -> if (darkTheme) {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x2622C55E),
+                borderColor = Color(0x474ADE80),
+                contentColor = Color(0xFF86EFAC),
+                fontWeight = FontWeight.SemiBold,
+            )
+        } else {
+            MobileGlassButtonVisualSpec(
+                containerColor = Color(0x1A16A34A),
+                borderColor = Color(0x3816A34A),
+                contentColor = Color(0xFF15803D),
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 
     fun liquidGlassPalette(
         variant: MobileGlassButtonVariant,
         darkTheme: Boolean,
-    ): MobileLiquidGlassPalette = when (variant) {
-        MobileGlassButtonVariant.Normal -> if (darkTheme) {
-            MobileLiquidGlassDefaults.neutralDark()
-        } else {
-            MobileLiquidGlassDefaults.neutralLight()
-        }
-        MobileGlassButtonVariant.Emphasized -> if (darkTheme) {
-            MobileLiquidGlassDefaults.neutralDark().copy(
-                fillColor = Color(0x2CFFFFFF),
-                rimTopLeftColor = Color(0xCEFFFFFF),
-                rimBottomRightColor = Color(0xA2FFFFFF),
-            )
-        } else {
-            MobileLiquidGlassDefaults.neutralLight().copy(fillColor = Color(0xB0FFFFFF))
-        }
-        MobileGlassButtonVariant.Primary -> MobileLiquidGlassDefaults.tinted(
-            tintColor = Color(0xFF0A59F7),
-            darkTheme = darkTheme,
-        ).let {
-            if (darkTheme) it.copy(fillColor = Color(0xCC0A59F7)) else it.copy(fillColor = Color(0xE60A59F7))
-        }
-        MobileGlassButtonVariant.Danger -> MobileLiquidGlassDefaults.tinted(
-            tintColor = if (darkTheme) Color(0xFFD32F2F) else Color(0xFFC62828),
-            darkTheme = darkTheme,
-        ).let {
-            if (darkTheme) it.copy(fillColor = Color(0xB8D32F2F)) else it.copy(fillColor = Color(0xDEC62828))
-        }
-        MobileGlassButtonVariant.Warning -> MobileLiquidGlassDefaults.tinted(
-            tintColor = if (darkTheme) Color(0xFFBF6720) else Color(0xFFA65316),
-            darkTheme = darkTheme,
-        )
-        MobileGlassButtonVariant.Success -> MobileLiquidGlassDefaults.tinted(
-            tintColor = if (darkTheme) Color(0xFF277B50) else Color(0xFF216A45),
-            darkTheme = darkTheme,
+    ): MobileLiquidGlassPalette {
+        val spec = visualSpec(variant = variant, darkTheme = darkTheme)
+        return MobileLiquidGlassPalette(
+            fillColor = spec.containerColor,
+            topSheenColor = Color.Transparent,
+            bottomSheenColor = Color.Transparent,
+            rimBaseColor = spec.borderColor,
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
+            shadowColor = Color.Transparent,
+            borderWidth = if (spec.borderColor.alpha > 0.001f) 0.5.dp else 0.dp,
         )
     }
 }
 
-/** 复用自 Flymby Android：1:1 液态玻璃胶囊操作按钮（含 AGSL 双峰镜面描边 + 0.97 按压缩放）。 */
+/** 方案 A 平薄光幕胶囊操作按钮（0.5dp 发丝细边 / 高对比实心主钮 + 0.97 按压缩放）。 */
 @Composable
 fun MobileGlassButton(
     onClick: () -> Unit,
@@ -139,7 +199,12 @@ fun MobileGlassButton(
 ) {
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val spec = MobileGlassButtonDefaults.visualSpec(variant = variant, darkTheme = darkTheme)
-    val palette = MobileGlassButtonDefaults.liquidGlassPalette(variant = variant, darkTheme = darkTheme)
+    val basePalette = MobileGlassButtonDefaults.liquidGlassPalette(variant = variant, darkTheme = darkTheme)
+    val effectivePalette = if (border != null) {
+        basePalette.copy(rimBaseColor = Color.Transparent, borderWidth = 0.dp)
+    } else {
+        basePalette
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = spec.fontWeight)
 
@@ -148,7 +213,7 @@ fun MobileGlassButton(
             .semantics { role = Role.Button }
             .alpha(if (enabled) 1f else MobileGlassButtonDefaults.DisabledAlpha)
             .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
-            .mobileLiquidGlassSurface(shape = shape, palette = palette)
+            .mobileLiquidGlassSurface(shape = shape, palette = effectivePalette)
             .clip(shape)
             .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .foundationClickable(
@@ -171,7 +236,7 @@ fun MobileGlassButton(
     }
 }
 
-/** 单行文字快捷版液态玻璃胶囊按钮。 */
+/** 单行文字快捷版平薄光幕胶囊按钮。 */
 @Composable
 fun MobileGlassButton(
     text: String,

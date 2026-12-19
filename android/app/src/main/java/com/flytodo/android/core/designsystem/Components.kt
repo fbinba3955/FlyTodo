@@ -122,8 +122,8 @@ fun FlyCard(
             .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
         shape = shape,
         color = bg,
-        border = BorderStroke(0.6.dp, colors.line.copy(alpha = if (colors.isDark) 0.9f else 0.7f)),
-        shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
+        border = BorderStroke(0.5.dp, colors.line.copy(alpha = if (colors.isDark) 0.9f else 0.75f)),
+        shadowElevation = 0.dp,
     ) {
         Column(
             modifier = Modifier.padding(FlyTodoDimens.cardPadding),
@@ -153,7 +153,7 @@ fun TagChip(
         modifier = modifier
             .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(FlyTodoDimens.radiusPill))
+            .border(0.5.dp, border, RoundedCornerShape(FlyTodoDimens.radiusPill))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -314,7 +314,7 @@ fun AudioPlayerPill(
             .clip(RoundedCornerShape(FlyTodoDimens.radiusPill))
             .background(colors.bgSubtle)
             .border(
-                width = if (isActive) 1.dp else 0.5.dp,
+                width = if (isActive) 0.75.dp else 0.5.dp,
                 color = if (isActive) colors.accentBlueBorder else colors.line.copy(alpha = 0.7f),
                 shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
             )
@@ -637,7 +637,7 @@ fun NoteEntryBadge(modifier: Modifier = Modifier) {
         modifier = modifier,
         color = colors.amberSoft,
         shape = RoundedCornerShape(FlyTodoDimens.radiusPill),
-        border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.28f)),
+        border = BorderStroke(0.5.dp, colors.amber.copy(alpha = 0.28f)),
     ) {
         Text(
             text = "笔记",

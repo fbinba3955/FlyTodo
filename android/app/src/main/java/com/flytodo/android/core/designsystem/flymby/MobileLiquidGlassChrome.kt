@@ -24,12 +24,12 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 复用自 Flymby Android：1:1 液态玻璃材质配色规格。 */
+/** 对齐 Flymby Android 方案 A（平薄光幕）与 M2（冰晶清透菜单）的统一表面材质配色规格。 */
 @Immutable
 data class MobileLiquidGlassPalette(
     val fillColor: Color,
@@ -40,85 +40,116 @@ data class MobileLiquidGlassPalette(
     val rimBottomRightColor: Color,
     val innerGlowColor: Color,
     val shadowColor: Color,
-    val borderWidth: Dp = 1.dp,
+    val borderWidth: Dp = 0.5.dp,
 )
 
-/** 复用自 Flymby Android：液态玻璃预设色板。 */
+/** 方案 A 平薄光幕 + M2 冰晶清透菜单预设色板：无阴影、无内发光、无粗白对角高光，统一 0.5dp 发丝细边。 */
 object MobileLiquidGlassDefaults {
     fun neutralDark(): MobileLiquidGlassPalette = MobileLiquidGlassPalette(
-        fillColor = Color(0x22FFFFFF),
-        topSheenColor = Color(0x16FFFFFF),
-        bottomSheenColor = Color(0x0AFFFFFF),
-        rimBaseColor = Color(0x20FFFFFF),
-        rimTopLeftColor = Color(0xC2FFFFFF),
-        rimBottomRightColor = Color(0x96FFFFFF),
-        innerGlowColor = Color(0x28FFFFFF),
-        shadowColor = Color(0x47000000),
-        borderWidth = 0.95.dp,
+        fillColor = Color(0x14FFFFFF),
+        topSheenColor = Color(0x0AFFFFFF),
+        bottomSheenColor = Color.Transparent,
+        rimBaseColor = Color(0x24FFFFFF),
+        rimTopLeftColor = Color.Transparent,
+        rimBottomRightColor = Color.Transparent,
+        innerGlowColor = Color.Transparent,
+        shadowColor = Color.Transparent,
+        borderWidth = 0.5.dp,
     )
 
     fun neutralLight(): MobileLiquidGlassPalette = MobileLiquidGlassPalette(
-        fillColor = Color(0x78FFFFFF),
-        topSheenColor = Color(0x26FFFFFF),
+        fillColor = Color(0xC7FFFFFF),
+        topSheenColor = Color.Transparent,
         bottomSheenColor = Color.Transparent,
-        rimBaseColor = Color(0x1A0F172A),
-        rimTopLeftColor = Color(0x96FFFFFF),
-        rimBottomRightColor = Color(0x4DFFFFFF),
-        innerGlowColor = Color(0x1AFFFFFF),
-        shadowColor = Color(0x0C000000),
-        borderWidth = 0.8.dp,
+        rimBaseColor = Color(0x1C0F172A),
+        rimTopLeftColor = Color.Transparent,
+        rimBottomRightColor = Color.Transparent,
+        innerGlowColor = Color.Transparent,
+        shadowColor = Color.Transparent,
+        borderWidth = 0.5.dp,
     )
 
+    /** 方案 A 低饱和轻色渍语义表面。 */
     fun tinted(tintColor: Color, darkTheme: Boolean): MobileLiquidGlassPalette = if (darkTheme) {
         MobileLiquidGlassPalette(
-            fillColor = tintColor.copy(alpha = 0.30f),
-            topSheenColor = Color.White.copy(alpha = 0.16f),
-            bottomSheenColor = tintColor.copy(alpha = 0.10f),
-            rimBaseColor = tintColor.copy(alpha = 0.36f),
-            rimTopLeftColor = lerp(tintColor, Color.White, 0.76f).copy(alpha = 0.88f),
-            rimBottomRightColor = lerp(tintColor, Color.White, 0.38f).copy(alpha = 0.74f),
-            innerGlowColor = tintColor.copy(alpha = 0.28f),
-            shadowColor = Color(0x42000000),
-            borderWidth = 0.95.dp,
+            fillColor = tintColor.copy(alpha = 0.16f),
+            topSheenColor = Color.Transparent,
+            bottomSheenColor = Color.Transparent,
+            rimBaseColor = tintColor.copy(alpha = 0.34f),
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
+            shadowColor = Color.Transparent,
+            borderWidth = 0.5.dp,
         )
     } else {
         MobileLiquidGlassPalette(
-            fillColor = tintColor.copy(alpha = 0.54f),
-            topSheenColor = Color.White.copy(alpha = 0.30f),
-            bottomSheenColor = Color.Black.copy(alpha = 0.05f),
-            rimBaseColor = tintColor.copy(alpha = 0.32f),
-            rimTopLeftColor = Color.White.copy(alpha = 0.92f),
-            rimBottomRightColor = lerp(tintColor, Color.White, 0.55f).copy(alpha = 0.72f),
-            innerGlowColor = Color.White.copy(alpha = 0.30f),
-            shadowColor = tintColor.copy(alpha = 0.20f),
-            borderWidth = 1.dp,
+            fillColor = tintColor.copy(alpha = 0.11f),
+            topSheenColor = Color.Transparent,
+            bottomSheenColor = Color.Transparent,
+            rimBaseColor = tintColor.copy(alpha = 0.24f),
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
+            shadowColor = Color.Transparent,
+            borderWidth = 0.5.dp,
         )
     }
 
-    /** 用于已带实时模糊底图的悬浮底栏 / 圆形快记按钮叠加对角高光描边。 */
+    /** M2 冰晶清透弹出菜单与弹层专用色板：轻透底色 + 0.6dp 发丝边 + 极细顶部冰晶微丝光。 */
+    fun popupMenu(
+        tintColor: Color,
+        darkTheme: Boolean = tintColor.luminance() < 0.5f,
+    ): MobileLiquidGlassPalette = if (darkTheme) {
+        MobileLiquidGlassPalette(
+            fillColor = tintColor.copy(alpha = tintColor.alpha.coerceIn(0.42f, 0.88f)),
+            topSheenColor = Color(0x52FFFFFF),
+            bottomSheenColor = Color.Transparent,
+            rimBaseColor = Color(0x2EFFFFFF),
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
+            shadowColor = Color.Transparent,
+            borderWidth = 0.6.dp,
+        )
+    } else {
+        MobileLiquidGlassPalette(
+            fillColor = tintColor.copy(alpha = tintColor.alpha.coerceIn(0.62f, 0.92f)),
+            topSheenColor = Color(0xF0FFFFFF),
+            bottomSheenColor = Color.Transparent,
+            rimBaseColor = Color(0x1C0F172A),
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
+            shadowColor = Color.Transparent,
+            borderWidth = 0.6.dp,
+        )
+    }
+
+    /** 悬浮底栏与圆形快记按钮覆层边：纯透明底 + 0.5dp 均匀发丝边。 */
     fun chromeOverlay(darkTheme: Boolean): MobileLiquidGlassPalette = if (darkTheme) {
         MobileLiquidGlassPalette(
             fillColor = Color.Transparent,
-            topSheenColor = Color(0x08FFFFFF),
+            topSheenColor = Color.Transparent,
             bottomSheenColor = Color.Transparent,
             rimBaseColor = Color(0x24FFFFFF),
-            rimTopLeftColor = Color(0xA6FFFFFF),
-            rimBottomRightColor = Color(0x78FFFFFF),
-            innerGlowColor = Color(0x0CFFFFFF),
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
             shadowColor = Color.Transparent,
-            borderWidth = 0.85.dp,
+            borderWidth = 0.5.dp,
         )
     } else {
         MobileLiquidGlassPalette(
             fillColor = Color.Transparent,
-            topSheenColor = Color(0x16FFFFFF),
+            topSheenColor = Color.Transparent,
             bottomSheenColor = Color.Transparent,
-            rimBaseColor = Color(0x180F172A),
-            rimTopLeftColor = Color(0xEBFFFFFF),
-            rimBottomRightColor = Color(0xB3FFFFFF),
-            innerGlowColor = Color(0x16FFFFFF),
+            rimBaseColor = Color(0x1A0F172A),
+            rimTopLeftColor = Color.Transparent,
+            rimBottomRightColor = Color.Transparent,
+            innerGlowColor = Color.Transparent,
             shadowColor = Color.Transparent,
-            borderWidth = 0.9.dp,
+            borderWidth = 0.5.dp,
         )
     }
 }
@@ -148,13 +179,16 @@ internal fun extractLiquidGlassCornerRadiiPx(outline: Outline, size: Size): Mobi
     }
 }
 
-/** 复用自 Flymby Android：Android 13+ AGSL SDF 双峰液态玻璃高光壳层 + API 26–32 回退。 */
+/** 方案 A 平薄光幕表面修饰符：纯平无对角高光/内雾时自动跳过 AGSL Shader，走轻量 Compose 绘制，保证全版本一致与零 Shader 开销。 */
 @Composable
 fun Modifier.mobileLiquidGlassSurface(
     shape: Shape = CircleShape,
     palette: MobileLiquidGlassPalette,
 ): Modifier {
-    val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val hasDiagonalOrInner = palette.rimTopLeftColor.alpha > 0.001f ||
+        palette.rimBottomRightColor.alpha > 0.001f ||
+        palette.innerGlowColor.alpha > 0.001f
+    val useAgsl = hasDiagonalOrInner && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val agslHolder = remember(useAgsl) {
         if (useAgsl) MobileLiquidGlassAgslHolder() else null
     }
@@ -162,7 +196,7 @@ fun Modifier.mobileLiquidGlassSurface(
         val outline = shape.createOutline(size, layoutDirection, this)
         val shapePath = Path().apply { addOutline(outline) }
         val cornerRadii = extractLiquidGlassCornerRadiiPx(outline, size)
-        val borderPx = palette.borderWidth.toPx().coerceAtLeast(1f)
+        val borderPx = if (palette.borderWidth > 0.dp) palette.borderWidth.toPx().coerceAtLeast(0.75f) else 0f
 
         onDrawBehind {
             val w = size.width
@@ -188,7 +222,7 @@ fun Modifier.mobileLiquidGlassSurface(
     }
 }
 
-private fun DrawScope.drawFallbackLiquidGlassChrome(
+internal fun DrawScope.drawFallbackLiquidGlassChrome(
     shapePath: Path,
     cornerRadii: MobileLiquidGlassCornerRadii,
     palette: MobileLiquidGlassPalette,
@@ -202,7 +236,57 @@ private fun DrawScope.drawFallbackLiquidGlassChrome(
     val rTR = cornerRadii.topRight.coerceIn(0f, maxR)
     val rBR = cornerRadii.bottomRight.coerceIn(0f, maxR)
     val rBL = cornerRadii.bottomLeft.coerceIn(0f, maxR)
-    val strokePx = palette.borderWidth.toPx().coerceAtLeast(1f)
+
+    val hasFill = palette.fillColor.alpha > 0.001f
+    val hasSheen = palette.topSheenColor.alpha > 0.001f || palette.bottomSheenColor.alpha > 0.001f
+    val hasInnerGlow = palette.innerGlowColor.alpha > 0.001f
+    if (hasFill || hasSheen || hasInnerGlow) {
+        clipPath(shapePath) {
+            if (hasFill) {
+                drawRect(color = palette.fillColor)
+            }
+            if (hasSheen) {
+                val innerTop = palette.topSheenColor.copy(alpha = (palette.topSheenColor.alpha * 0.16f).coerceAtMost(0.10f))
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.00f to innerTop,
+                        0.28f to Color.Transparent,
+                        0.76f to Color.Transparent,
+                        1.00f to palette.bottomSheenColor,
+                    ),
+                )
+            }
+            if (hasInnerGlow) {
+                val tlAnchor = Offset(rTL * 0.45f, rTL * 0.45f)
+                val brAnchor = Offset(w - rBR * 0.45f, h - rBR * 0.45f)
+                drawRect(
+                    brush = Brush.radialGradient(
+                        0.0f to palette.innerGlowColor,
+                        0.55f to palette.innerGlowColor.copy(alpha = palette.innerGlowColor.alpha * 0.25f),
+                        1.0f to Color.Transparent,
+                        center = tlAnchor,
+                        radius = (minDim * 0.92f).coerceAtLeast(1f),
+                    ),
+                )
+                drawRect(
+                    brush = Brush.radialGradient(
+                        0.0f to palette.innerGlowColor.copy(alpha = palette.innerGlowColor.alpha * 0.72f),
+                        0.55f to palette.innerGlowColor.copy(alpha = palette.innerGlowColor.alpha * 0.16f),
+                        1.0f to Color.Transparent,
+                        center = brAnchor,
+                        radius = (minDim * 0.85f).coerceAtLeast(1f),
+                    ),
+                )
+            }
+        }
+    }
+
+    val hasRimBase = palette.rimBaseColor.alpha > 0.001f
+    val hasRimTL = palette.rimTopLeftColor.alpha > 0.001f
+    val hasRimBR = palette.rimBottomRightColor.alpha > 0.001f
+    if (palette.borderWidth <= 0.dp || (!hasRimBase && !hasRimTL && !hasRimBR)) return
+
+    val strokePx = palette.borderWidth.toPx().coerceAtLeast(0.75f)
     val inset = strokePx * 0.5f
     val innerRect = Rect(inset, inset, (w - inset).coerceAtLeast(inset), (h - inset).coerceAtLeast(inset))
     val borderPath = Path().apply {
@@ -217,74 +301,57 @@ private fun DrawScope.drawFallbackLiquidGlassChrome(
         )
     }
 
-    clipPath(shapePath) {
-        drawRect(color = palette.fillColor)
-        drawRect(
-            brush = Brush.verticalGradient(
-                0.00f to palette.topSheenColor,
-                0.38f to Color.Transparent,
-                0.76f to Color.Transparent,
-                1.00f to palette.bottomSheenColor,
-            ),
-        )
-        if (palette.innerGlowColor.alpha > 0.001f) {
-            val tlAnchor = Offset(rTL * 0.45f, rTL * 0.45f)
-            val brAnchor = Offset(w - rBR * 0.45f, h - rBR * 0.45f)
-            drawRect(
-                brush = Brush.radialGradient(
-                    0.0f to palette.innerGlowColor,
-                    0.55f to palette.innerGlowColor.copy(alpha = palette.innerGlowColor.alpha * 0.25f),
-                    1.0f to Color.Transparent,
-                    center = tlAnchor,
-                    radius = (minDim * 0.92f).coerceAtLeast(1f),
-                ),
-            )
-            drawRect(
-                brush = Brush.radialGradient(
-                    0.0f to palette.innerGlowColor.copy(alpha = palette.innerGlowColor.alpha * 0.72f),
-                    0.55f to palette.innerGlowColor.copy(alpha = palette.innerGlowColor.alpha * 0.16f),
-                    1.0f to Color.Transparent,
-                    center = brAnchor,
-                    radius = (minDim * 0.85f).coerceAtLeast(1f),
-                ),
-            )
-        }
-    }
-
     val strokeStyle = Stroke(width = strokePx)
-    if (palette.rimBaseColor.alpha > 0.001f) {
+    if (hasRimBase) {
         drawPath(path = borderPath, color = palette.rimBaseColor, style = strokeStyle)
     }
 
-    val tlCenter = Offset(rTL * 0.28f, rTL * 0.22f)
-    val tlRadius = (minDim * 1.06f + (w - h).coerceAtLeast(0f) * 0.14f).coerceAtLeast(1f)
-    drawPath(
-        path = borderPath,
-        brush = Brush.radialGradient(
-            0.00f to palette.rimTopLeftColor,
-            0.34f to palette.rimTopLeftColor.copy(alpha = palette.rimTopLeftColor.alpha * 0.58f),
-            0.68f to palette.rimTopLeftColor.copy(alpha = palette.rimTopLeftColor.alpha * 0.12f),
-            1.00f to Color.Transparent,
-            center = tlCenter,
-            radius = tlRadius,
-        ),
-        style = strokeStyle,
-    )
+    // M2 冰晶顶缘极细丝光
+    if (!hasRimTL && !hasRimBR && palette.topSheenColor.alpha > 0.12f) {
+        drawPath(
+            path = borderPath,
+            brush = Brush.verticalGradient(
+                0.00f to palette.topSheenColor,
+                0.18f to palette.topSheenColor.copy(alpha = palette.topSheenColor.alpha * 0.25f),
+                0.38f to Color.Transparent,
+            ),
+            style = Stroke(width = (strokePx * 1.25f).coerceAtMost(2.2f)),
+        )
+    }
 
-    val brCenter = Offset(w - rBR * 0.28f, h - rBR * 0.22f)
-    val brRadius = (minDim * 0.98f + (w - h).coerceAtLeast(0f) * 0.12f).coerceAtLeast(1f)
-    drawPath(
-        path = borderPath,
-        brush = Brush.radialGradient(
-            0.00f to palette.rimBottomRightColor,
-            0.32f to palette.rimBottomRightColor.copy(alpha = palette.rimBottomRightColor.alpha * 0.52f),
-            0.66f to palette.rimBottomRightColor.copy(alpha = palette.rimBottomRightColor.alpha * 0.10f),
-            1.00f to Color.Transparent,
-            center = brCenter,
-            radius = brRadius,
-        ),
-        style = strokeStyle,
-    )
+    if (hasRimTL) {
+        val tlCenter = Offset(rTL * 0.28f, rTL * 0.22f)
+        val tlRadius = (minDim * 1.06f + (w - h).coerceAtLeast(0f) * 0.14f).coerceAtLeast(1f)
+        drawPath(
+            path = borderPath,
+            brush = Brush.radialGradient(
+                0.00f to palette.rimTopLeftColor,
+                0.34f to palette.rimTopLeftColor.copy(alpha = palette.rimTopLeftColor.alpha * 0.58f),
+                0.68f to palette.rimTopLeftColor.copy(alpha = palette.rimTopLeftColor.alpha * 0.12f),
+                1.00f to Color.Transparent,
+                center = tlCenter,
+                radius = tlRadius,
+            ),
+            style = strokeStyle,
+        )
+    }
+
+    if (hasRimBR) {
+        val brCenter = Offset(w - rBR * 0.28f, h - rBR * 0.22f)
+        val brRadius = (minDim * 0.98f + (w - h).coerceAtLeast(0f) * 0.12f).coerceAtLeast(1f)
+        drawPath(
+            path = borderPath,
+            brush = Brush.radialGradient(
+                0.00f to palette.rimBottomRightColor,
+                0.32f to palette.rimBottomRightColor.copy(alpha = palette.rimBottomRightColor.alpha * 0.52f),
+                0.66f to palette.rimBottomRightColor.copy(alpha = palette.rimBottomRightColor.alpha * 0.10f),
+                1.00f to Color.Transparent,
+                center = brCenter,
+                radius = brRadius,
+            ),
+            style = strokeStyle,
+        )
+    }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -360,7 +361,7 @@ fun AuthScreen(
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = Color.White,
+                            color = LocalContentColor.current,
                         )
                         Spacer(modifier = Modifier.size(9.dp))
                         Text(
@@ -434,14 +435,12 @@ private fun ActiveServerStatusPill(
                 palette = if (colors.isDark) {
                     MobileLiquidGlassDefaults.neutralDark().copy(
                         fillColor = Color(0xCC161B26),
-                        rimBaseColor = Color(0x1EFFFFFF),
-                        rimTopLeftColor = Color(0x52FFFFFF),
-                        rimBottomRightColor = Color(0x28FFFFFF),
+                        rimBaseColor = Color(0x24FFFFFF),
                     )
                 } else {
                     MobileLiquidGlassDefaults.neutralLight().copy(
-                        fillColor = Color(0xF0FFFFFF),
-                        rimBaseColor = Color(0x140F172A),
+                        fillColor = Color(0xEBFFFFFF),
+                        rimBaseColor = Color(0x1C0F172A),
                     )
                 },
             )

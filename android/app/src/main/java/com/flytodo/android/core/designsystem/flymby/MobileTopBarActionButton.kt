@@ -17,7 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 复用自 Flymby Android：1:1 液态玻璃圆形操作按钮（用于顶栏 `#` / 搜索 / 封面墙 / 返回等圆形操作）。 */
+/** 方案 A 平薄光幕圆形操作按钮（用于顶栏 `#` / 搜索 / 封面墙 / 返回等圆形操作，0.5dp 发丝细边）。 */
 @Composable
 fun MobileTopBarActionButton(
     onClick: () -> Unit,
@@ -32,12 +32,9 @@ fun MobileTopBarActionButton(
     val palette = if (darkTheme) {
         MobileLiquidGlassDefaults.neutralDark()
     } else {
-        MobileLiquidGlassDefaults.neutralLight().copy(
-            fillColor = Color(0xDCEAECEF),
-            rimBaseColor = Color(0x140F172A),
-        )
+        MobileLiquidGlassDefaults.neutralLight()
     }
-    val foreground = contentColor ?: if (darkTheme) Color(0xFFF4F2F6) else Color(0xFF18202A)
+    val foreground = contentColor ?: if (darkTheme) Color(0xFFF3F5FA) else Color(0xFF171D28)
     Box(
         modifier = modifier
             .size(touchTargetSize)

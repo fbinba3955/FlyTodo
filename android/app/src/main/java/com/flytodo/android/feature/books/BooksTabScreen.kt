@@ -43,8 +43,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,6 +99,8 @@ import com.flytodo.android.core.designsystem.ImageAdaptiveGrid
 import com.flytodo.android.core.designsystem.NoteEntryBadge
 import com.flytodo.android.core.designsystem.SkeletonEventCard
 import com.flytodo.android.core.designsystem.TagChip
+import com.flytodo.android.core.designsystem.flymby.FlyGlassDropdownMenu
+import com.flytodo.android.core.designsystem.flymby.FlyGlassDropdownMenuItem
 import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
 import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
 import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
@@ -721,11 +721,10 @@ fun BooksTabScreen(
                         )
                     }
 
-                    DropdownMenu(
+                    FlyGlassDropdownMenu(
                         expanded = showSegmentMenu,
                         onDismissRequest = { showSegmentMenu = false },
-                        containerColor = colors.bgSurface,
-                        shape = RoundedCornerShape(16.dp),
+                        alignToTrailingAnchor = true,
                     ) {
                         BookStreamSegment.entries.forEach { tab ->
                             val selected = segment == tab
@@ -734,12 +733,12 @@ fun BooksTabScreen(
                             } else {
                                 tab.label
                             }
-                            DropdownMenuItem(
+                            FlyGlassDropdownMenuItem(
+                                selected = selected,
                                 text = {
                                     Text(
                                         text = tabText,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (selected) colors.accentBlue else colors.ink1,
+                                        maxLines = 1,
                                     )
                                 },
                                 trailingIcon = if (selected) {
@@ -747,7 +746,6 @@ fun BooksTabScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = colors.accentBlue,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }

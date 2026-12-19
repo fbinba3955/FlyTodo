@@ -55,10 +55,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -105,14 +104,18 @@ import com.flytodo.android.core.designsystem.ConfirmConvertToNoteDialog
 import com.flytodo.android.core.designsystem.ConfirmDeleteEventDialog
 import com.flytodo.android.core.designsystem.FlyCard
 import com.flytodo.android.core.designsystem.FlyMarkdownView
+import com.flytodo.android.core.designsystem.SelectableLinkText
 import com.flytodo.android.core.designsystem.FlyTodoDimens
 import com.flytodo.android.core.designsystem.FlyTodoTheme
 import com.flytodo.android.core.designsystem.NoteEntryBadge
 import com.flytodo.android.core.designsystem.PriorityDot
 import com.flytodo.android.core.designsystem.TagChip
+import com.flytodo.android.core.designsystem.flymby.FlyGlassDropdownMenu
+import com.flytodo.android.core.designsystem.flymby.FlyGlassDropdownMenuItem
 import com.flytodo.android.core.designsystem.flymby.MobileGlassButton
 import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonDefaults
 import com.flytodo.android.core.designsystem.flymby.MobileGlassButtonVariant
+import com.flytodo.android.core.designsystem.flymby.MobileGlassMenuGroupDivider
 import com.flytodo.android.core.designsystem.flymby.MobileTopBarActionButton
 import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurBackdrop
 import com.flytodo.android.core.designsystem.flymby.mobileTitleBarBlurSource
@@ -526,11 +529,13 @@ fun EventDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     if (aiBrief.isNotBlank()) {
-                                        Text(
+                                        SelectableLinkText(
                                             text = aiBrief,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = colors.ink1,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.Medium,
+                                                color = colors.ink1,
+                                            ),
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                     if (aiSummary.isNotBlank()) {
@@ -577,9 +582,7 @@ fun EventDetailScreen(
                         } else {
                             FlyMarkdownView(
                                 markdown = note,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { editingNote = true },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
@@ -996,21 +999,33 @@ fun EventDetailScreen(
                         modifier = Modifier.size(19.dp),
                     )
                 }
-                DropdownMenu(
+                FlyGlassDropdownMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
+                    alignToTrailingAnchor = true,
                 ) {
                     if (currentEvent != null) {
                         if (!currentEvent.isNote) {
-                            DropdownMenuItem(
-                                text = { Text("转为笔记", color = colors.amber) },
+                            FlyGlassDropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Description, null, Modifier.size(16.dp))
+                                },
+                                text = { Text("转为笔记") },
+                                contentColor = colors.amber,
                                 onClick = {
                                     showMoreMenu = false
                                     showConvertToNoteDialog = true
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text(if (currentEvent.isArchived) "恢复进行中" else "✓ 搞定归档") },
+                            FlyGlassDropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        if (currentEvent.isArchived) Icons.Rounded.Replay else Icons.Rounded.Check,
+                                        null,
+                                        Modifier.size(16.dp),
+                                    )
+                                },
+                                text = { Text(if (currentEvent.isArchived) "恢复进行中" else "搞定归档") },
                                 onClick = {
                                     showMoreMenu = false
                                     val pendingTodos = currentEvent.todos.count { !it.isDone }
@@ -1031,9 +1046,14 @@ fun EventDetailScreen(
                                     }
                                 },
                             )
+                            MobileGlassMenuGroupDivider(darkTheme = colors.isDark)
                         }
-                        DropdownMenuItem(
-                            text = { Text(if (currentEvent.isNote) "删除笔记" else "删除事件", color = colors.red) },
+                        FlyGlassDropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(16.dp))
+                            },
+                            text = { Text(if (currentEvent.isNote) "删除笔记" else "删除事件") },
+                            contentColor = colors.red,
                             onClick = {
                                 showMoreMenu = false
                                 showDeleteDialog = true

@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -301,7 +302,7 @@ fun ServerConnectScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = Color.White,
+                                color = LocalContentColor.current,
                             )
                             Spacer(modifier = Modifier.size(9.dp))
                             Text(
@@ -797,10 +798,8 @@ internal fun AuthBrandBadge(
             .mobileLiquidGlassSurface(
                 shape = shape,
                 palette = MobileLiquidGlassDefaults.chromeOverlay(darkTheme = colors.isDark).copy(
-                    rimTopLeftColor = Color(0xCCFFFFFF),
-                    rimBottomRightColor = Color(0x66FFFFFF),
-                    topSheenColor = Color(0x29FFFFFF),
-                    borderWidth = 1.dp,
+                    rimBaseColor = Color(0x33FFFFFF),
+                    borderWidth = 0.5.dp,
                 ),
             ),
         contentAlignment = Alignment.Center,
@@ -824,28 +823,17 @@ internal fun AuthGlassCard(
 
     val cardPalette = remember(colors.isDark) {
         if (colors.isDark) {
-            MobileLiquidGlassPalette(
+            MobileLiquidGlassDefaults.neutralDark().copy(
                 fillColor = Color(0xD9141822),
-                topSheenColor = Color(0x0DFFFFFF),
-                bottomSheenColor = Color(0x05FFFFFF),
-                rimBaseColor = Color(0x1EFFFFFF),
-                rimTopLeftColor = Color(0x54FFFFFF),
-                rimBottomRightColor = Color(0x28FFFFFF),
-                innerGlowColor = Color(0x10FFFFFF),
-                shadowColor = Color(0x45000000),
-                borderWidth = 0.95.dp,
+                rimBaseColor = Color(0x22FFFFFF),
+                topSheenColor = Color.Transparent,
+                borderWidth = 0.5.dp,
             )
         } else {
-            MobileLiquidGlassPalette(
-                fillColor = Color(0xF5FFFFFF),
-                topSheenColor = Color(0x33FFFFFF),
-                bottomSheenColor = Color.Transparent,
-                rimBaseColor = Color(0x140F172A),
-                rimTopLeftColor = Color(0xFFFFFFFF),
-                rimBottomRightColor = Color(0x88FFFFFF),
-                innerGlowColor = Color(0x18FFFFFF),
-                shadowColor = Color(0x100F172A),
-                borderWidth = 0.9.dp,
+            MobileLiquidGlassDefaults.neutralLight().copy(
+                fillColor = Color(0xF2FFFFFF),
+                rimBaseColor = Color(0x1A0F172A),
+                borderWidth = 0.5.dp,
             )
         }
     }
@@ -853,18 +841,6 @@ internal fun AuthGlassCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (!colors.isDark) {
-                    Modifier.shadow(
-                        elevation = 16.dp,
-                        shape = shape,
-                        ambientColor = Color(0x140A59F7),
-                        spotColor = Color(0x160F172A),
-                    )
-                } else {
-                    Modifier
-                },
-            )
             .mobileLiquidGlassSurface(shape = shape, palette = cardPalette)
             .clip(shape)
             .padding(20.dp),

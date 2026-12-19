@@ -1,18 +1,30 @@
+import { common, Want } from '@kit.AbilityKit'
+import { AppStateStore } from '../services/AppStateStore'
+
 /**
  * Lightweight native ArkUI Markdown renderer for FlyTodo AI summaries and notes.
- * Supports headings (H1-H4), bold, inline code, bullet/numbered/checkbox lists,
- * blockquotes, horizontal rules, and Markdown tables.
+ * Supports headings (H1-H4), bold, italic, strikethrough, inline code, fenced code blocks,
+ * Markdown/bare URLs (clickable in preview), bullet/numbered/checkbox lists,
+ * blockquotes, horizontal rules, Markdown tables, and long-press copy in preview mode.
  */
+
+const VIEW_DATA_ACTION: string = 'ohos.want.action.viewData'
+const BROWSABLE_ENTITY: string = 'entity.system.browsable'
+const BARE_URL_PATTERN: RegExp = /^(?:https?:\/\/|www\.)[^\s<>"'`\u4E00-\u9FFF\u3000-\u303F\uFF00-\uFFEF]+/i
+const ANGLE_URL_PATTERN: RegExp = /^<(https?:\/\/[^\s<>]+)>/i
 
 interface InlineSegment {
   text: string
   isBold: boolean
   isCode: boolean
   isItalic: boolean
+  isStrike: boolean
+  isLink: boolean
+  url: string
 }
 
 interface MarkdownBlock {
-  kind: string // 'heading' | 'paragraph' | 'bullet' | 'ordered' | 'checkbox' | 'quote' | 'table' | 'divider'
+  kind: string // 'heading' | 'paragraph' | 'bullet' | 'ordered' | 'checkbox' | 'quote' | 'codeblock' | 'table' | 'divider'
   level: number
   checked: boolean
   orderLabel: string
@@ -25,6 +37,92 @@ export struct FlyMarkdownView {
   @Prop content: string = ''
   @Prop compact: boolean = false
   @Prop maxBlocks: number = 0
+  @Prop selectable: boolean = true
+
+  private isInteractive(): boolean {
+    return this.selectable && !this.compact
+  }
+
+  private getCopyOption(): CopyOptions {
+    return this.isInteractive() ? CopyOptions.LocalDevice : CopyOptions.None
+  }
+
+  private normalizeUrl(raw: string): string {
+    const trimmed = raw.trim()
+    if (/^www\./i.test(trimmed)) {
+      return `https://${trimmed}`
+    }
+    return trimmed
+  }
+
+  private countChar(str: string, target: string): number {
+    let count = 0
+    for (let i = 0; i < str.length; i++) {
+      if (str.charAt(i) === target) {
+        count += 1
+      }
+    }
+    return count
+  }
+
+  private trimTrailingUrlPunctuation(raw: string): string {
+    let end = raw.length
+    while (end > 0) {
+      const ch = raw.charAt(end - 1)
+      let shouldTrim = false
+      if (ch === '.' || ch === ',' || ch === ';' || ch === ':' || ch === '!' || ch === '?') {
+        shouldTrim = true
+      } else if (ch === ')') {
+        const sub = raw.substring(0, end)
+        shouldTrim = this.countChar(sub, ')') > this.countChar(sub, '(')
+      } else if (ch === ']') {
+        const sub = raw.substring(0, end)
+        shouldTrim = this.countChar(sub, ']') > this.countChar(sub, '[')
+      } else if (ch === '}') {
+        const sub = raw.substring(0, end)
+        shouldTrim = this.countChar(sub, '}') > this.countChar(sub, '{')
+      }
+      if (shouldTrim) {
+        end -= 1
+      } else {
+        break
+      }
+    }
+    return raw.substring(0, end)
+  }
+
+  private isValidUrlBoundary(prevChar: string): boolean {
+    if (prevChar.length === 0) {
+      return true
+    }
+    return !/[A-Za-z0-9/@]/.test(prevChar)
+  }
+
+  private openExternalUrl(rawUrl: string): void {
+    const normalized = this.normalizeUrl(rawUrl)
+    if (normalized.length === 0) {
+      return
+    }
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+      const wantWithEntity: Want = {
+        action: VIEW_DATA_ACTION,
+        entities: [BROWSABLE_ENTITY],
+        uri: normalized
+      }
+      void context.startAbility(wantWithEntity).catch((): void => {
+        const fallbackWant: Want = {
+          action: VIEW_DATA_ACTION,
+          uri: normalized
+        }
+        void context.startAbility(fallbackWant).catch((): void => {
+          AppStateStore.getInstance().showToast('无法打开外部浏览器')
+        })
+      })
+    } catch (_err) {
+      AppStateStore.getInstance().showToast('无法打开外部浏览器')
+    }
+  }
 
   private parseBlocks(raw: string): MarkdownBlock[] {
     if (!raw || raw.trim().length === 0) {
@@ -40,6 +138,21 @@ export struct FlyMarkdownView {
 
       if (trimmed.length === 0) {
         i += 1
+        continue
+      }
+
+      // Fenced code block
+      if (trimmed.startsWith('```')) {
+        const codeLines: string[] = []
+        i += 1
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          codeLines.push(lines[i])
+          i += 1
+        }
+        if (i < lines.length) {
+          i += 1
+        }
+        blocks.push({ kind: 'codeblock', level: 0, checked: false, orderLabel: '', text: codeLines.join('\n'), rows: [] })
         continue
       }
 
@@ -165,46 +278,168 @@ export struct FlyMarkdownView {
 
     const flushPlain = (): void => {
       if (plainBuf.length > 0) {
-        segments.push({ text: plainBuf, isBold: false, isCode: false, isItalic: false })
+        segments.push({
+          text: plainBuf,
+          isBold: false,
+          isCode: false,
+          isItalic: false,
+          isStrike: false,
+          isLink: false,
+          url: ''
+        })
         plainBuf = ''
       }
     }
 
     while (idx < text.length) {
+      const ch = text.charAt(idx)
+
       // Inline code `...`
-      if (text.charAt(idx) === '`') {
+      if (ch === '`') {
         const end = text.indexOf('`', idx + 1)
         if (end > idx + 1) {
           flushPlain()
-          segments.push({ text: ` ${text.substring(idx + 1, end)} `, isBold: false, isCode: true, isItalic: false })
+          segments.push({
+            text: ` ${text.substring(idx + 1, end)} `,
+            isBold: false,
+            isCode: true,
+            isItalic: false,
+            isStrike: false,
+            isLink: false,
+            url: ''
+          })
           idx = end + 1
           continue
         }
       }
 
-      // Bold **...**
-      if (text.charAt(idx) === '*' && idx + 1 < text.length && text.charAt(idx + 1) === '*') {
-        const end = text.indexOf('**', idx + 2)
+      // Markdown link [label](url)
+      if (ch === '[') {
+        const closeBracket = text.indexOf(']', idx + 1)
+        if (closeBracket > idx + 1 && closeBracket + 1 < text.length && text.charAt(closeBracket + 1) === '(') {
+          const closeParen = text.indexOf(')', closeBracket + 2)
+          if (closeParen > closeBracket + 2) {
+            const rawUrl = text.substring(closeBracket + 2, closeParen).trim()
+            if (rawUrl.length > 0) {
+              flushPlain()
+              segments.push({
+                text: text.substring(idx + 1, closeBracket),
+                isBold: false,
+                isCode: false,
+                isItalic: false,
+                isStrike: false,
+                isLink: true,
+                url: this.normalizeUrl(rawUrl)
+              })
+              idx = closeParen + 1
+              continue
+            }
+          }
+        }
+      }
+
+      // Angle autolink <https://...>
+      if (ch === '<') {
+        const angleMatch = ANGLE_URL_PATTERN.exec(text.substring(idx))
+        if (angleMatch && angleMatch[1]) {
+          flushPlain()
+          const rawUrl = angleMatch[1]
+          segments.push({
+            text: rawUrl,
+            isBold: false,
+            isCode: false,
+            isItalic: false,
+            isStrike: false,
+            isLink: true,
+            url: this.normalizeUrl(rawUrl)
+          })
+          idx += angleMatch[0].length
+          continue
+        }
+      }
+
+      // Bare URL https://... / http://... / www....
+      if ((ch === 'h' || ch === 'H' || ch === 'w' || ch === 'W') &&
+        this.isValidUrlBoundary(idx > 0 ? text.charAt(idx - 1) : '')) {
+        const urlMatch = BARE_URL_PATTERN.exec(text.substring(idx))
+        if (urlMatch && urlMatch[0]) {
+          const cleaned = this.trimTrailingUrlPunctuation(urlMatch[0])
+          if (cleaned.length > 7) {
+            flushPlain()
+            segments.push({
+              text: cleaned,
+              isBold: false,
+              isCode: false,
+              isItalic: false,
+              isStrike: false,
+              isLink: true,
+              url: this.normalizeUrl(cleaned)
+            })
+            idx += cleaned.length
+            continue
+          }
+        }
+      }
+
+      // Bold **...** or __...__
+      if (idx + 1 < text.length && ((ch === '*' && text.charAt(idx + 1) === '*') || (ch === '_' && text.charAt(idx + 1) === '_'))) {
+        const delim = text.substring(idx, idx + 2)
+        const end = text.indexOf(delim, idx + 2)
         if (end > idx + 2) {
           flushPlain()
-          segments.push({ text: text.substring(idx + 2, end), isBold: true, isCode: false, isItalic: false })
+          segments.push({
+            text: text.substring(idx + 2, end),
+            isBold: true,
+            isCode: false,
+            isItalic: false,
+            isStrike: false,
+            isLink: false,
+            url: ''
+          })
+          idx = end + 2
+          continue
+        }
+      }
+
+      // Strikethrough ~~...~~
+      if (ch === '~' && idx + 1 < text.length && text.charAt(idx + 1) === '~') {
+        const end = text.indexOf('~~', idx + 2)
+        if (end > idx + 2) {
+          flushPlain()
+          segments.push({
+            text: text.substring(idx + 2, end),
+            isBold: false,
+            isCode: false,
+            isItalic: false,
+            isStrike: true,
+            isLink: false,
+            url: ''
+          })
           idx = end + 2
           continue
         }
       }
 
       // Italic *...*
-      if (text.charAt(idx) === '*') {
+      if (ch === '*' && idx + 1 < text.length && text.charAt(idx + 1) !== ' ' && text.charAt(idx + 1) !== '*') {
         const end = text.indexOf('*', idx + 1)
-        if (end > idx + 1) {
+        if (end > idx + 1 && text.charAt(end - 1) !== ' ') {
           flushPlain()
-          segments.push({ text: text.substring(idx + 1, end), isBold: false, isCode: false, isItalic: true })
+          segments.push({
+            text: text.substring(idx + 1, end),
+            isBold: false,
+            isCode: false,
+            isItalic: true,
+            isStrike: false,
+            isLink: false,
+            url: ''
+          })
           idx = end + 1
           continue
         }
       }
 
-      plainBuf += text.charAt(idx)
+      plainBuf += ch
       idx += 1
     }
     flushPlain()
@@ -212,9 +447,15 @@ export struct FlyMarkdownView {
   }
 
   @Builder
-  private buildRichLine(text: string, baseSize: number, baseColor: ResourceColor, strike: boolean = false) {
+  private buildRichLine(
+    text: string,
+    baseSize: number,
+    baseColor: ResourceColor,
+    strike: boolean = false,
+    boldDefault: boolean = false
+  ) {
     Text() {
-      ForEach(this.parseInline(text), (seg: InlineSegment, segIdx: number) => {
+      ForEach(this.parseInline(text), (seg: InlineSegment, _segIdx: number) => {
         if (seg.isCode) {
           Span(seg.text)
             .fontSize(Math.max(12, baseSize - 1))
@@ -224,11 +465,27 @@ export struct FlyMarkdownView {
               color: $r('app.color.code_pill_bg'),
               radius: 5
             })
+        } else if (seg.isLink) {
+          Span(seg.text)
+            .fontSize(baseSize)
+            .fontColor($r('app.color.accent_blue'))
+            .fontWeight(boldDefault ? FontWeight.Bold : FontWeight.Regular)
+            .decoration({ type: TextDecorationType.Underline, color: $r('app.color.accent_blue') })
+            .onClick((): void => {
+              if (this.isInteractive()) {
+                this.openExternalUrl(seg.url)
+              }
+            })
         } else if (seg.isBold) {
           Span(seg.text)
             .fontSize(baseSize)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.color_text_primary'))
+        } else if (seg.isStrike) {
+          Span(seg.text)
+            .fontSize(baseSize)
+            .fontColor($r('app.color.color_text_tertiary'))
+            .decoration({ type: TextDecorationType.LineThrough, color: $r('app.color.color_text_tertiary') })
         } else if (seg.isItalic) {
           Span(seg.text)
             .fontSize(baseSize)
@@ -237,12 +494,14 @@ export struct FlyMarkdownView {
         } else {
           Span(seg.text)
             .fontSize(baseSize)
+            .fontWeight(boldDefault ? FontWeight.Bold : FontWeight.Regular)
             .fontColor(baseColor)
         }
-      }, (_seg: InlineSegment, segIdx: number) => `seg_${segIdx}`)
+      }, (seg: InlineSegment, segIdx: number) => `seg_${segIdx}_${seg.isLink ? seg.url : seg.text.length}`)
     }
     .lineHeight(baseSize + 8)
     .decoration({ type: strike ? TextDecorationType.LineThrough : TextDecorationType.None })
+    .copyOption(this.getCopyOption())
     .width('100%')
   }
 
@@ -250,12 +509,33 @@ export struct FlyMarkdownView {
     Column({ space: this.compact ? 4 : 8 }) {
       ForEach(this.parseBlocks(this.content), (block: MarkdownBlock, idx: number) => {
         if (block.kind === 'heading') {
-          Text(block.text)
-            .fontSize(block.level <= 2 ? (this.compact ? 15 : 17) : (this.compact ? 14 : 15))
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.color_text_primary'))
-            .width('100%')
-            .margin({ top: idx === 0 ? 0 : 4 })
+          Column() {
+            this.buildRichLine(
+              block.text,
+              block.level <= 2 ? (this.compact ? 15 : 17) : (this.compact ? 14 : 15),
+              $r('app.color.color_text_primary'),
+              false,
+              true
+            )
+          }
+          .width('100%')
+          .margin({ top: idx === 0 ? 0 : 4 })
+        } else if (block.kind === 'codeblock') {
+          Scroll() {
+            Text(block.text)
+              .fontSize(12.5)
+              .lineHeight(18)
+              .fontColor($r('app.color.color_text_primary'))
+              .copyOption(this.getCopyOption())
+          }
+          .scrollable(ScrollDirection.Horizontal)
+          .scrollBar(BarState.Off)
+          .align(Alignment.Start)
+          .width('100%')
+          .padding(10)
+          .borderRadius(10)
+          .backgroundColor($r('app.color.bg_subtle'))
+          .border({ width: 1, color: $r('app.color.color_divider') })
         } else if (block.kind === 'bullet') {
           Row({ space: 8 }) {
             Circle({ width: 5, height: 5 })
@@ -324,12 +604,17 @@ export struct FlyMarkdownView {
             ForEach(block.rows, (row: string[], rowIdx: number) => {
               Row() {
                 ForEach(row, (cell: string, cellIdx: number) => {
-                  Text(cell)
-                    .fontSize(12.5)
-                    .fontWeight(rowIdx === 0 ? FontWeight.Bold : FontWeight.Regular)
-                    .fontColor(rowIdx === 0 ? $r('app.color.color_text_primary') : $r('app.color.color_text_secondary'))
-                    .layoutWeight(1)
-                    .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+                  Column() {
+                    this.buildRichLine(
+                      cell,
+                      12.5,
+                      rowIdx === 0 ? $r('app.color.color_text_primary') : $r('app.color.color_text_secondary'),
+                      false,
+                      rowIdx === 0
+                    )
+                  }
+                  .layoutWeight(1)
+                  .padding({ left: 8, right: 8, top: 6, bottom: 6 })
                 }, (_c: string, cIdx: number) => `c_${rowIdx}_${cIdx}`)
               }
               .width('100%')
@@ -344,7 +629,7 @@ export struct FlyMarkdownView {
         } else {
           this.buildRichLine(block.text, this.compact ? 13.5 : 15, $r('app.color.color_text_secondary'))
         }
-      }, (_block: MarkdownBlock, idx: number) => `blk_${idx}`)
+      }, (block: MarkdownBlock, idx: number) => `blk_${idx}_${block.kind}_${block.text.length}`)
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)

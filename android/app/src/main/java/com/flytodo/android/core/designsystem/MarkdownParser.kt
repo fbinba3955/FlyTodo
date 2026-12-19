@@ -165,6 +165,40 @@ object MarkdownParser {
         return stripped.split("|").map { it.trim() }
     }
 
+    private val bareUrlRegex = Regex(
+        pattern = "^(?:https?://|www\\.)[^\\s<>\"'`\\u4E00-\\u9FFF\\u3000-\\u303F\\uFF00-\\uFFEF]+",
+        option = RegexOption.IGNORE_CASE,
+    )
+    private val angleUrlRegex = Regex(
+        pattern = "^<(https?://[^\\s<>]+)>",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    fun normalizeUrl(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.startsWith("www.", ignoreCase = true)) {
+            "https://$trimmed"
+        } else {
+            trimmed
+        }
+    }
+
+    private fun trimTrailingUrlPunctuation(raw: String): String {
+        var end = raw.length
+        while (end > 0) {
+            val ch = raw[end - 1]
+            val shouldTrim = when (ch) {
+                '.', ',', ';', ':', '!', '?' -> true
+                ')' -> raw.substring(0, end).count { it == ')' } > raw.substring(0, end).count { it == '(' }
+                ']' -> raw.substring(0, end).count { it == ']' } > raw.substring(0, end).count { it == '[' }
+                '}' -> raw.substring(0, end).count { it == '}' } > raw.substring(0, end).count { it == '{' }
+                else -> false
+            }
+            if (shouldTrim) end-- else break
+        }
+        return raw.substring(0, end)
+    }
+
     fun parseInlines(text: String): List<MarkdownInline> {
         if (text.isEmpty()) return emptyList()
         val result = mutableListOf<MarkdownInline>()
@@ -219,14 +253,45 @@ object MarkdownParser {
                 if (closeBracket > idx + 1 && closeBracket + 1 < text.length && text[closeBracket + 1] == '(') {
                     val closeParen = text.indexOf(')', closeBracket + 2)
                     if (closeParen > closeBracket + 2) {
-                        flushBuffer()
-                        result.add(
-                            MarkdownInline.Link(
-                                label = text.substring(idx + 1, closeBracket),
-                                url = text.substring(closeBracket + 2, closeParen),
+                        val rawUrl = text.substring(closeBracket + 2, closeParen).trim()
+                        if (rawUrl.isNotEmpty()) {
+                            flushBuffer()
+                            result.add(
+                                MarkdownInline.Link(
+                                    label = text.substring(idx + 1, closeBracket),
+                                    url = normalizeUrl(rawUrl),
+                                )
                             )
-                        )
-                        idx = closeParen + 1
+                            idx = closeParen + 1
+                            continue
+                        }
+                    }
+                }
+            }
+
+            // Angle autolink: <https://example.com>
+            if (text[idx] == '<') {
+                val angleMatch = angleUrlRegex.find(text.substring(idx))
+                if (angleMatch != null) {
+                    val url = angleMatch.groupValues[1]
+                    flushBuffer()
+                    result.add(MarkdownInline.Link(label = url, url = normalizeUrl(url)))
+                    idx += angleMatch.value.length
+                    continue
+                }
+            }
+
+            // Bare URL: https://... / http://... / www....
+            val prevChar = if (idx > 0) text[idx - 1] else null
+            val validBoundary = prevChar == null || (!prevChar.isLetterOrDigit() && prevChar != '/' && prevChar != '@')
+            if (validBoundary && (text[idx] == 'h' || text[idx] == 'H' || text[idx] == 'w' || text[idx] == 'W')) {
+                val urlMatch = bareUrlRegex.find(text.substring(idx))
+                if (urlMatch != null) {
+                    val cleaned = trimTrailingUrlPunctuation(urlMatch.value)
+                    if (cleaned.length > 7) {
+                        flushBuffer()
+                        result.add(MarkdownInline.Link(label = cleaned, url = normalizeUrl(cleaned)))
+                        idx += cleaned.length
                         continue
                     }
                 }

@@ -101,6 +101,22 @@ struct Index {
     }
   }
 
+  onBackPress(): boolean {
+    if (this.appState.lightboxVisible) {
+      this.appState.closeImageLightbox()
+      return true
+    }
+    if (this.fabMenuOpen) {
+      this.fabMenuOpen = false
+      return true
+    }
+    if (this.showServerConnectOverlay && this.appState.appStage === 'main') {
+      this.showServerConnectOverlay = false
+      return true
+    }
+    return false
+  }
+
   @Monitor('appState.toastSeq')
   private onToastChanged(): void {
     const msg = this.appState.toastMessage
@@ -952,28 +968,30 @@ struct Index {
     .backgroundColor($r('app.color.color_page_bg'))
   }
 
+  @Builder
+  private buildImageLightboxCover() {
+    ImageLightboxOverlay({
+      images: this.appState.lightboxImages,
+      localPaths: this.appState.lightboxLocalPaths,
+      initialIndex: this.appState.lightboxIndex,
+      onClose: () => {
+        this.appState.closeImageLightbox()
+      }
+    })
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
       if (this.appState.appStage === 'splash') {
-        Column({ space: 14 }) {
-          Image($r('app.media.app_icon'))
-            .width(80)
-            .height(80)
-            .borderRadius(20)
-          Text('FlyTodo')
-            .fontSize(26)
-            .fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.color_text_primary'))
-          LoadingProgress()
-            .width(24)
-            .height(24)
-            .color($r('app.color.color_brand'))
+        Stack({ alignContent: Alignment.Center }) {
+          Image($r('app.media.startup_app_icon'))
+            .width(192)
+            .height(192)
+            .objectFit(ImageFit.Contain)
         }
         .width('100%')
         .height('100%')
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Center)
-        .backgroundColor($r('app.color.color_page_bg'))
+        .backgroundColor($r('app.color.startup_window_background'))
       } else if (this.appState.appStage === 'server_connect' || this.showServerConnectOverlay) {
         ServerConnectPage({
           allowBackToMain: this.showServerConnectOverlay && this.appState.appStage === 'main',
@@ -987,17 +1005,23 @@ struct Index {
         this.buildMainShell()
       }
 
-      // Fullscreen High-Res Image Lightbox
-      if (this.appState.lightboxVisible) {
-        ImageLightboxOverlay({
-          images: this.appState.lightboxImages,
-          localPaths: this.appState.lightboxLocalPaths,
-          initialIndex: this.appState.lightboxIndex,
-          onClose: () => {
+      // Fullscreen High-Res Image Lightbox (native full-screen modal cover so system edge-swipe back closes preview first)
+      Row()
+        .width(0)
+        .height(0)
+        .bindContentCover(this.appState.lightboxVisible, this.buildImageLightboxCover(), {
+          modalTransition: ModalTransition.ALPHA,
+          backgroundColor: '#000000',
+          onWillDismiss: (dismissAction: DismissContentCoverAction): void => {
             this.appState.closeImageLightbox()
+            dismissAction.dismiss()
+          },
+          onDisappear: (): void => {
+            if (this.appState.lightboxVisible) {
+              this.appState.closeImageLightbox()
+            }
           }
         })
-      }
 
       // Non-blocking floating toast
       if (this.toastVisible && this.displayedToast.length > 0) {

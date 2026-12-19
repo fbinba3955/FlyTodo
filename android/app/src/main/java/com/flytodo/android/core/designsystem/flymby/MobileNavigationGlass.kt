@@ -17,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -49,14 +48,14 @@ fun rememberMobileNavigationBackdrop(): MobileNavigationBackdrop {
     return remember(layer, view) { MobileNavigationBackdrop(layer, view) }
 }
 
-/** 复用自 Flymby Android：将正文平移到导航栏坐标后做 16dp 实时模糊，再叠加轻薄通透玻璃底色。 */
+/** 方案 A 平薄光幕：将正文平移到导航栏坐标后做 16dp 实时模糊，再叠加平薄均匀玻璃底色。 */
 @Composable
 fun MobileNavigationGlassBackground(
     backdrop: MobileNavigationBackdrop,
     modifier: Modifier = Modifier,
 ) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val tint = if (dark) Color(0xFF141820).copy(alpha = 0.54f) else Color(0xFFFDFEFF).copy(alpha = 0.72f)
+    val tint = if (dark) Color(0xFF14171F).copy(alpha = 0.70f) else Color(0xFFFFFFFF).copy(alpha = 0.84f)
     Box(modifier = modifier) {
         Box(
             Modifier
@@ -75,7 +74,7 @@ fun MobileNavigationGlassBackground(
     }
 }
 
-/** 复用自 Flymby Android：悬浮底栏胶囊与右侧独立圆形 `+` 按钮共用液态玻璃壳体。 */
+/** 方案 A 平薄光幕：悬浮底栏胶囊与右侧独立圆形 `+` 按钮共用无阴影 0.5dp 发丝边壳体。 */
 @Composable
 fun MobileNavigationGlassCapsule(
     backdrop: MobileNavigationBackdrop,
@@ -86,11 +85,8 @@ fun MobileNavigationGlassCapsule(
 ) {
     val themeColors = MaterialTheme.colorScheme
     val darkGlass = themeColors.background.luminance() < 0.5f
-    val glassShadow = Color.Black.copy(alpha = if (darkGlass) 0.24f else 0.10f)
     Box(
-        modifier = modifier
-            .shadow(6.dp, shape, ambientColor = glassShadow, spotColor = glassShadow)
-            .clip(shape),
+        modifier = modifier.clip(shape),
         contentAlignment = contentAlignment,
     ) {
         MobileNavigationGlassBackground(backdrop = backdrop, modifier = Modifier.matchParentSize())
@@ -108,15 +104,17 @@ fun MobileNavigationGlassCapsule(
     }
 }
 
-/** 复用自 Flymby Android：从条目中心向外揭示选中态浅蓝光感胶囊。 */
+/** 方案 A 平薄光幕：无彩色极简选中态胶囊（深色 14% 柔白 / 浅色 8% 深炭），0.5dp 轻描边。 */
 fun Modifier.mobileNavigationSelection(
     progress: State<Float>,
     dark: Boolean,
     accentColor: Color = Color(0xFF0A59F7),
 ): Modifier = drawWithCache {
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredAccent = accentColor
     val corner = CornerRadius(size.minDimension / 2f)
-    val fillColor = if (dark) accentColor.copy(alpha = 0.20f) else accentColor.copy(alpha = 0.10f)
-    val edgeColor = if (dark) accentColor.copy(alpha = 0.18f) else accentColor.copy(alpha = 0.12f)
+    val fillColor = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFF0F172A).copy(alpha = 0.08f)
+    val edgeColor = if (dark) Color.White.copy(alpha = 0.10f) else Color.Transparent
     val edge = Stroke(0.5.dp.toPx())
     val revealPath = Path()
     val maxRadius = (size.maxDimension + edge.width) / 2f
@@ -127,7 +125,9 @@ fun Modifier.mobileNavigationSelection(
         revealPath.addOval(Rect(center, maxRadius * fraction))
         clipPath(revealPath) {
             drawRoundRect(fillColor, cornerRadius = corner)
-            drawRoundRect(edgeColor, cornerRadius = corner, style = edge)
+            if (edgeColor.alpha > 0.001f) {
+                drawRoundRect(edgeColor, cornerRadius = corner, style = edge)
+            }
         }
     }
 }

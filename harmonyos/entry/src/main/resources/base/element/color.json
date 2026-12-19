@@ -3,6 +3,7 @@
     { "name": "white", "value": "#FFFFFF" },
     { "name": "black", "value": "#000000" },
     { "name": "transparent", "value": "#00000000" },
+    { "name": "startup_window_background", "value": "#0B0D11" },
 
     { "name": "color_brand", "value": "#0A59F7" },
     { "name": "color_brand_50", "value": "#EBF0F9" },
